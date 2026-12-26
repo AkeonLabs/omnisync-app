@@ -4,6 +4,7 @@ import { useState, useEffect } from "react";
 import { useRouter, useParams } from "next/navigation";
 import { supabase } from "@/lib/supabase";
 import Link from "next/link";
+import { Capacitor } from "@capacitor/core";
 
 const ALLOWED_DOMAINS = [
   "gmail.com",
@@ -160,18 +161,27 @@ export default function SignupPage() {
 
   const handleGoogleLogin = async () => {
     try {
+      const isNative = Capacitor.isNativePlatform();
+      const redirectTo = isNative
+        ? "com.akeon.app://callback"
+        : `${window.location.origin}/${locale}/signup?auth=google_success`;
+
       const { error } = await supabase.auth.signInWithOAuth({
         provider: "google",
         options: {
-          redirectTo: `${window.location.origin}/${locale}/signup?auth=google_success`,
+          redirectTo,
           queryParams: {
             prompt: "select_account",
             access_type: "offline",
           },
         },
       });
-      if (error) console.error(error.message);
+      if (error) {
+        setErrorMsg(error.message);
+        console.error(error.message);
+      }
     } catch (err: any) {
+      setErrorMsg(t.networkError);
       console.error(err);
     }
   };
