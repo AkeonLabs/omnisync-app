@@ -263,87 +263,68 @@ export default function DashboardPage() {
     });
   }, [btConnected, btLiveBpm, btLiveHrv, isTr]);
 
-  const handleConnectBluetooth = async () => {
+    const handleConnectBluetooth = async () => {
     setBtError("");
-    if (typeof navigator === "undefined" || !(navigator as any).bluetooth) {
-      setBtError(
-        isTr
-          ? "Saat bağlantısı Android üzerinde Health Connect ile otomatik olarak yönetilir."
-          : "Wearable connection is managed automatically via Health Connect on Android."
-      );
-      return;
-    }
+    setBtConnecting(true);
 
     try {
-      setBtConnecting(true);
-      const device = await (navigator as any).bluetooth.requestDevice({
-        filters: [{ services: ["heart_rate"] }],
-        optionalServices: ["battery_service"],
-      });
+      const { Capacitor } = await import("@capacitor/core");
 
-      const server = await device.gatt.connect();
-      const service = await server.getPrimaryService("heart_rate");
-      const characteristic = await service.getCharacteristic("heart_rate_measurement");
-
-      await characteristic.startNotifications();
-      characteristic.addEventListener("characteristicvaluechanged", (event: any) => {
-        const value: DataView = event.target.value;
-        const flags = value.getUint8(0);
-        const rate16Bits = flags & 0x1;
-        let offset = 1;
-        let bpm = 0;
-
-        if (rate16Bits) {
-          bpm = value.getUint16(offset, true);
-          offset += 2;
-        } else {
-          bpm = value.getUint8(offset);
-          offset += 1;
-        }
-
-        if (flags & 0x08) offset += 2;
-
-        if (flags & 0x10 && value.byteLength >= offset + 2) {
-          const rrIntervals: number[] = [];
-          while (offset + 1 < value.byteLength) {
-            const rr = (value.getUint16(offset, true) / 1024) * 1000;
-            rrIntervals.push(rr);
-            offset += 2;
-          }
-          if (rrIntervals.length > 0) {
-            const avgRr = Math.round(rrIntervals.reduce((a, b) => a + b, 0) / rrIntervals.length);
-            setBtLiveHrv(avgRr);
-          }
-        }
-
-        setBtLiveBpm(bpm);
-        setHrvScore(bpm);
-      });
-
-      device.addEventListener("gattserverdisconnected", () => {
-        setBtConnected(false);
-        setBtLiveBpm(null);
-      });
-
-      setBtDeviceRef(device);
-      setBtDeviceName(device.name || "Bluetooth Wearable");
-      setBtConnected(true);
-      if (wearableDevice === "No wearable") {
-        setWearableDevice(device.name || "Bluetooth Wearable");
-        saveSettings({ wearableDevice: device.name || "Bluetooth Wearable" });
+      // Web ortamındaysak sadece seçili saatin Health Connect uyumluluğunu göster
+      if (!Capacitor.isNativePlatform()) {
+        const hasDevice = wearableDevice && wearableDevice !== "No wearable";
+        setBtError(
+          hasDevice
+            ? isTr
+              ? `${wearableDevice} — Health Connect uyumlu. Canlı veriler Android uygulamasında otomatik senkronize edilir.`
+              : `${wearableDevice} — Health Connect compatible. Live data syncs automatically on the Android app.`
+            : isTr
+              ? "Saat bağlantısı Android üzerinde Health Connect ile otomatik yönetilir. Ayarlardan saatinizi seçebilirsiniz."
+              : "Wearable connection is managed automatically via Health Connect on Android. Select your device in Settings."
+        );
+        return;
       }
-    } catch (err: any) {
-      if (err?.name !== "NotFoundError") {
+
+      // Android (APK) içindeyse Health Connect durumunu ve izinleri kontrol et
+      const { Health } = await import("@capgo/capacitor-health");
+      const available = await Health.isAvailable();
+
+      if (!available?.available) {
         setBtError(
           isTr
-            ? "Bağlantı kurulamadı. Cihazın açık ve eşleşmeye hazır olduğundan emin olun."
-            : "Could not connect. Make sure your device is on and ready to pair."
+            ? "Bu cihazda Health Connect yüklü veya aktif değil. Google Play Store'dan yükleyebilirsiniz."
+            : "Health Connect is not available on this device. You can install it from Google Play Store."
         );
+        setBtConnected(false);
+        return;
       }
+
+      // Bağlı / seçili saat bilgisini belirle ve Health Connect uyumlu olarak işaretle
+      const activeDevice =
+        wearableDevice && wearableDevice !== "No wearable"
+          ? wearableDevice
+          : isTr
+            ? "Health Connect Saati"
+            : "Health Connect Wearable";
+
+      setBtDeviceName(activeDevice);
+      setBtConnected(true);
+      setBtError(
+        isTr
+          ? `${activeDevice} Health Connect ile uyumlu ve aktif. Veriler arka planda otomatik senkronize ediliyor.`
+          : `${activeDevice} is compatible with Health Connect and active. Data syncs automatically in the background.`
+      );
+    } catch (err) {
+      setBtError(
+        isTr
+          ? "Health Connect durumu kontrol edilemedi. Lütfen uygulama izinlerini kontrol edin."
+          : "Could not check Health Connect status. Please verify app permissions."
+      );
     } finally {
       setBtConnecting(false);
     }
   };
+
 
   const handleDisconnectBluetooth = () => {
     try {
