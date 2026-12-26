@@ -984,11 +984,21 @@ SADECE RAKAM YAZ (Örn: 4). Başka hiçbir kelime veya açıklama yazma.
     }
   };
 
-  useEffect(() => {
-    if (activeTab === "group" && userPlan === "plus") {
-      fetchUserRoom();
-    }
+    useEffect(() => {
+    if (activeTab !== "group" || userPlan !== "plus") return;
+
+    fetchUserRoom();
+
+    // Oda verilerini her 10 saniyede bir otomatik güncelle
+    const interval = setInterval(() => {
+      if (document.visibilityState === "visible") {
+        fetchUserRoom();
+      }
+    }, 10000);
+
+    return () => clearInterval(interval);
   }, [activeTab, userPlan]);
+
 
   const handleCreateRoom = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -2372,13 +2382,7 @@ SADECE RAKAM YAZ (Örn: 4). Başka hiçbir kelime veya açıklama yazma.
                         </p>
                       </div>
                       <div className="flex items-center gap-2">
-                        <button
-                          type="button"
-                          onClick={fetchUserRoom}
-                          className="px-3 py-1.5 bg-slate-900 hover:bg-slate-800 border border-slate-700 text-cyan-400 text-xs font-bold rounded-lg cursor-pointer"
-                        >
-                          🔄 {isTr ? "Yenile" : "Refresh"}
-                        </button>
+            
                         <button
                           type="button"
                           onClick={handleLeaveRoom}
