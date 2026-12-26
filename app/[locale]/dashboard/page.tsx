@@ -627,8 +627,33 @@ export default function DashboardPage() {
       const summaryLines = doc.splitTextToSize(safeText(dynamicSummary), 180);
       doc.text(summaryLines, 14, y);
 
-      const filePrefix = isTr ? "Akeon-HRV-Raporu" : "Akeon-HRV-Report";
-      doc.save(`${filePrefix}-${new Date().toISOString().slice(0, 10)}.pdf`);
+            const filePrefix = isTr ? "Akeon-HRV-Raporu" : "Akeon-HRV-Report";
+      const fileName = `${filePrefix}-${new Date().toISOString().slice(0, 10)}.pdf`;
+
+      const { Capacitor } = await import("@capacitor/core");
+
+      if (Capacitor.isNativePlatform()) {
+        const { Filesystem, Directory } = await import("@capacitor/filesystem");
+        const { Share } = await import("@capacitor/share");
+
+        const dataUri = doc.output("datauristring");
+        const base64Data = dataUri.split(",")[1];
+
+        const savedFile = await Filesystem.writeFile({
+          path: fileName,
+          data: base64Data,
+          directory: Directory.Cache,
+        });
+
+        await Share.share({
+          title: fileName,
+          url: savedFile.uri,
+          dialogTitle: isTr ? "PDF Raporunu Kaydet / Paylaş" : "Save / Share PDF Report",
+        });
+      } else {
+        doc.save(fileName);
+      }
+
     } catch (err) {
       console.error("PDF olusturma hatasi:", err);
       alert(isTr ? "PDF olusturulamadi, lutfen tekrar deneyin." : "Could not generate PDF, please try again.");
