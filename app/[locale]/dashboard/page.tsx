@@ -359,6 +359,78 @@ export default function DashboardPage() {
     setBtDeviceName("");
     setBtDeviceRef(null);
   };
+    // Android (Capacitor) Otomatik Health Connect Senkronizasyonu
+  useEffect(() => {
+    let isMounted = true;
+
+    const syncHealthConnect = async () => {
+      try {
+        const { Capacitor } = await import("@capacitor/core");
+        if (!Capacitor.isNativePlatform()) return;
+
+        const { Health } = await import("@capgo/capacitor-health");
+        const available = await Health.isAvailable();
+        if (!available?.available) return;
+
+        // İzinleri sessizce kontrol et (kullanıcı daha önce izin vermişse direkt çeker)
+        const endDate = new Date();
+        const startDate = new Date(endDate.getTime() - 24 * 60 * 60 * 1000); // Son 24 saat
+
+        const hrRes: any = await Health.readSamples({
+          dataType: "heartRate",
+          startDate: startDate.toISOString(),
+          endDate: endDate.toISOString(),
+          limit: 5,
+        });
+
+        const hrSamples = hrRes?.samples || hrRes?.data || [];
+        if (isMounted && hrSamples.length > 0) {
+          const latestHr = hrSamples[hrSamples.length - 1];
+          const bpmVal = Math.round(Number(latestHr?.value ?? latestHr?.bpm ?? 0));
+          if (bpmVal > 30 && bpmVal < 220) {
+            setBtLiveBpm(bpmVal);
+            setHrvScore(bpmVal);
+            setBtConnected(true);
+            setBtDeviceName("Health Connect");
+          }
+        }
+
+        const hrvRes: any = await Health.readSamples({
+          dataType: "heartRateVariability",
+          startDate: startDate.toISOString(),
+          endDate: endDate.toISOString(),
+          limit: 5,
+        });
+
+        const hrvSamples = hrvRes?.samples || hrvRes?.data || [];
+        if (isMounted && hrvSamples.length > 0) {
+          const latestHrv = hrvSamples[hrvSamples.length - 1];
+          const hrvVal = Math.round(Number(latestHrv?.value ?? 0));
+          if (hrvVal > 0) {
+            setBtLiveHrv(hrvVal);
+          }
+        }
+      } catch (err) {
+        console.log("Health Connect auto-sync atlandı:", err);
+      }
+    };
+
+    syncHealthConnect();
+
+    // Uygulama arka plandan öne geldiğinde tekrar senkronize et
+    const handleVisibility = () => {
+      if (document.visibilityState === "visible") {
+        syncHealthConnect();
+      }
+    };
+
+    document.addEventListener("visibilitychange", handleVisibility);
+    return () => {
+      isMounted = false;
+      document.removeEventListener("visibilitychange", handleVisibility);
+    };
+  }, []);
+
 
   const [realtimeAiTip, setRealtimeAiTip] = useState<string>("");
   const [isTipLoading, setIsTipLoading] = useState<boolean>(false);
