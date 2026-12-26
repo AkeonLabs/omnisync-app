@@ -52,7 +52,7 @@ export default function DashboardPage() {
     sec3Title: isTr ? "03 Hesap & Güvenlik" : "03 Account & Security",
     linkedAccounts: isTr ? "Bağlı Hesaplar" : "Linked accounts",
     connectedAs: isTr ? "Google bağlantısı:" : "Google: connected as",
-    demoSession: isTr ? "Demo oturumu Canlı kimlik doğrulama servisi pasif" : "Demo session. No live authentication service",
+    demoSession: isTr ? "Aktif oturum Supabase Auth ile korunuyor" : "Active session secured with Supabase Auth",
     notifications: isTr ? "Bildirim Tercihleri" : "Notifications",
     privacy: isTr ? "Gizlilik & Güvenlik" : "Privacy & Security",
     helpSupport: isTr ? "Yardım & Destek" : "Help & Support",
@@ -122,7 +122,7 @@ export default function DashboardPage() {
   }, [isTr]);
 
   const [userName, setUserName] = useState<string>("Kullanıcı");
-  const [userEmail, setUserEmail] = useState<string>("demo@example.com");
+  const [userEmail, setUserEmail] = useState<string>("");
   const [userPlan, setUserPlan] = useState<string>("free");
   const [userGoal, setUserGoal] = useState<string>("");
   const [userAvatar, setUserAvatar] = useState<string>(""); 
@@ -130,7 +130,7 @@ export default function DashboardPage() {
   const [updateMsg, setUpdateMsg] = useState<string>("");
   const [isAnnual, setIsAnnual] = useState<boolean>(false);
 
-    // Paddle.js v2 script yükleyici
+  // Paddle.js v2 script yükleyici
   useEffect(() => {
     if (typeof window === "undefined") return;
     if ((window as any).Paddle) return;
@@ -148,7 +148,6 @@ export default function DashboardPage() {
           token: process.env.NEXT_PUBLIC_PADDLE_CLIENT_TOKEN || "",
           eventCallback: (event: any) => {
             if (event.name === "checkout.completed") {
-              // Webhook'un Supabase'i güncellemesi için kısa bir süre bekleyip oturumu yenile
               setTimeout(async () => {
                 await supabase.auth.refreshSession();
                 const { data: { user } } = await supabase.auth.getUser();
@@ -171,7 +170,6 @@ export default function DashboardPage() {
     };
     document.head.appendChild(script);
   }, [isTr]);
-
 
   const [isNavOpen, setIsNavOpen] = useState<boolean>(false);
 
@@ -202,8 +200,6 @@ export default function DashboardPage() {
   const [btLiveHrv, setBtLiveHrv] = useState<number | null>(null);
   const [btError, setBtError] = useState<string>("");
   const [btDeviceRef, setBtDeviceRef] = useState<any>(null);
-  const [btDemoActive, setBtDemoActive] = useState<boolean>(false);
-  const btDemoTimerRef = useState<{ id: any }>({ id: null })[0];
 
   const [hrvHistory, setHrvHistory] = useState<
     { date: string; label: string; bpm: number; hrvMs: number | null; count: number }[]
@@ -223,7 +219,7 @@ export default function DashboardPage() {
   // Anlık bpm ve RR (ms) geldikçe bugünün ortalamasını kaydet
   useEffect(() => {
     if (!btConnected || !btLiveBpm) return;
-    const todayKey = new Date().toISOString().slice(0, 10); // YYYY-MM-DD
+    const todayKey = new Date().toISOString().slice(0, 10);
     const dayLabel = new Date().toLocaleDateString(isTr ? "tr-TR" : "en-US", {
       weekday: "short",
     });
@@ -257,7 +253,6 @@ export default function DashboardPage() {
           hrvMs: btLiveHrv ?? null,
           count: 1,
         });
-        // Son 7 günü tut
         if (next.length > 7) next = next.slice(next.length - 7);
       }
 
@@ -268,42 +263,13 @@ export default function DashboardPage() {
     });
   }, [btConnected, btLiveBpm, btLiveHrv, isTr]);
 
-  const handleToggleDemoPulse = () => {
-    if (btDemoActive) {
-      if (btDemoTimerRef.id) clearInterval(btDemoTimerRef.id);
-      btDemoTimerRef.id = null;
-      setBtDemoActive(false);
-      setBtConnected(false);
-      setBtLiveBpm(null);
-      setBtLiveHrv(null);
-      setBtDeviceName("");
-      return;
-    }
-
-    setBtError("");
-    setBtDemoActive(true);
-    setBtConnected(true);
-    setBtDeviceName("Akeon Demo Sensor");
-    setBtLiveBpm(72);
-    setBtLiveHrv(833);
-    setHrvScore(72);
-
-    btDemoTimerRef.id = setInterval(() => {
-      const nextBpm = Math.floor(64 + Math.random() * 18); // 64 - 81 BPM
-      const nextRr = Math.round(60000 / nextBpm); // ms
-      setBtLiveBpm(nextBpm);
-      setBtLiveHrv(nextRr);
-      setHrvScore(nextBpm);
-    }, 1500);
-  };
-
   const handleConnectBluetooth = async () => {
     setBtError("");
     if (typeof navigator === "undefined" || !(navigator as any).bluetooth) {
       setBtError(
         isTr
-          ? "Tarayıcınız Web Bluetooth desteklemiyor. Chrome, Edge veya Opera kullanın."
-          : "Web Bluetooth is not supported in this browser. Use Chrome, Edge, or Opera."
+          ? "Saat bağlantısı Android üzerinde Health Connect ile otomatik olarak yönetilir."
+          : "Wearable connection is managed automatically via Health Connect on Android."
       );
       return;
     }
@@ -335,14 +301,12 @@ export default function DashboardPage() {
           offset += 1;
         }
 
-        // Energy expended varsa atla
         if (flags & 0x08) offset += 2;
 
-        // RR interval (HRV hesaplama için)
         if (flags & 0x10 && value.byteLength >= offset + 2) {
           const rrIntervals: number[] = [];
           while (offset + 1 < value.byteLength) {
-            const rr = (value.getUint16(offset, true) / 1024) * 1000; // ms
+            const rr = (value.getUint16(offset, true) / 1024) * 1000;
             rrIntervals.push(rr);
             offset += 2;
           }
@@ -364,7 +328,6 @@ export default function DashboardPage() {
       setBtDeviceRef(device);
       setBtDeviceName(device.name || "Bluetooth Wearable");
       setBtConnected(true);
-      setBtDemoActive(false);
       if (wearableDevice === "No wearable") {
         setWearableDevice(device.name || "Bluetooth Wearable");
         saveSettings({ wearableDevice: device.name || "Bluetooth Wearable" });
@@ -390,11 +353,6 @@ export default function DashboardPage() {
     } catch (err) {
       console.error("Bluetooth disconnect error:", err);
     }
-    if (btDemoTimerRef.id) {
-      clearInterval(btDemoTimerRef.id);
-      btDemoTimerRef.id = null;
-    }
-    setBtDemoActive(false);
     setBtConnected(false);
     setBtLiveBpm(null);
     setBtLiveHrv(null);
@@ -409,14 +367,6 @@ export default function DashboardPage() {
   const [editTitle, setEditTitle] = useState("");
   const [editStart, setEditStart] = useState("08:00");
   const [editEnd, setEditEnd] = useState("09:00");
-
-  const [isAdminOpen, setIsAdminOpen] = useState<boolean>(false);
-  const [adminPassword, setAdminPassword] = useState<string>("");
-  const [selectedAdminPlan, setSelectedAdminPlan] = useState<"free" | "pro" | "plus">("pro");
-  const [adminError, setAdminError] = useState<string>("");
-  const [adminLoading, setAdminLoading] = useState<boolean>(false);
-
-  const ADMIN_SECRET = "omni2026admin";
 
   const saveSettings = async (updates: Record<string, any>) => {
     if (typeof window === "undefined") return;
@@ -476,39 +426,6 @@ export default function DashboardPage() {
     return `${h}:${m}`;
   };
 
-  const handleAdminBypass = async () => {
-    if (adminPassword !== ADMIN_SECRET) {
-      setAdminError("Hatalı Admin Şifresi!");
-      return;
-    }
-
-    setAdminLoading(true);
-    try {
-      const { data: { user } } = await supabase.auth.getUser();
-      if (user) {
-        await supabase.auth.updateUser({
-          data: { plan: selectedAdminPlan },
-        });
-      }
-
-      if (typeof window !== "undefined") {
-        localStorage.setItem("omni_user_plan", selectedAdminPlan);
-      }
-
-      setUserPlan(selectedAdminPlan);
-      alert(`Başarılı! Planınız "${selectedAdminPlan.toUpperCase()}" olarak değiştirildi.`);
-      setIsAdminOpen(false);
-      setAdminPassword("");
-      setAdminError("");
-      window.location.reload();
-    } catch (error) {
-      console.error("Admin bypass hatası:", error);
-      setAdminError("Plan güncellenirken hata oluştu.");
-    } finally {
-      setAdminLoading(false);
-    }
-  };
-
   const [habits, setHabits] = useState<any[]>([]);
   const [isHabitsLoaded, setIsHabitsLoaded] = useState(false);
 
@@ -516,6 +433,7 @@ export default function DashboardPage() {
   const [aiScheduling, setAiScheduling] = useState<boolean>(false);
 
   const currentDayHabits = habits.filter((h) => h.day === selectedDay);
+
   // 3 Günlük HRV Tükenmişlik Erken Uyarı Analizi (Pro / Plus)
   const getBurnoutStatus = () => {
     const validDays = hrvHistory.filter((d) => d.hrvMs != null);
@@ -534,7 +452,6 @@ export default function DashboardPage() {
     );
     const trend = (last3[2].hrvMs || 0) - (last3[0].hrvMs || 0);
 
-    // Son 3 günde ciddi düşüş varsa uyarı ver
     const level =
       trend <= -120 || avgHrv < 650
         ? ("high" as const)
@@ -546,14 +463,14 @@ export default function DashboardPage() {
   };
 
   const burnoutStatus = getBurnoutStatus();
-    // HRV & Sağlık PDF Raporu İndir (Plus) - Doğrudan PDF + Dinamik Özet
+
+  // HRV & Sağlık PDF Raporu İndir (Plus)
   const handleExportHrvPdf = async () => {
     if (userPlan !== "plus") {
       setShowUpgradeModal(true);
       return;
     }
 
-    // 1. Dinamik Rapor Özeti Oluştur
     let dynamicSummary = "";
     if (hrvHistory.length === 0) {
       dynamicSummary = isTr
@@ -606,7 +523,6 @@ export default function DashboardPage() {
       }
     }
 
-        // 2. jsPDF'i dinamik yükle ve doğrudan gerçek PDF olarak oluştur (ekran görüntüsü almaz, asla boş çıkmaz)
     const loadJsPdf = (): Promise<any> =>
       new Promise((resolve, reject) => {
         if ((window as any).jspdf?.jsPDF) return resolve((window as any).jspdf.jsPDF);
@@ -617,7 +533,6 @@ export default function DashboardPage() {
         document.head.appendChild(script);
       });
 
-    // Türkçe karakterler jsPDF'in varsayılan fontunda bozulmasın diye güvenli metin çevirici
     const safeText = (text: string) =>
       text
         .replace(/ğ/g, "g").replace(/Ğ/g, "G")
@@ -627,12 +542,11 @@ export default function DashboardPage() {
         .replace(/ö/g, "o").replace(/Ö/g, "O")
         .replace(/ç/g, "c").replace(/Ç/g, "C");
 
-        try {
+    try {
       const jsPDF = await loadJsPdf();
       const doc = new jsPDF({ unit: "mm", format: "a4" });
       let y = 20;
 
-      // Başlık
       doc.setFontSize(18);
       doc.setTextColor(8, 145, 178);
       doc.text(
@@ -653,7 +567,6 @@ export default function DashboardPage() {
       );
       y += 12;
 
-      // 3 Günlük Tükenmişlik Durumu
       doc.setFillColor(248, 250, 252);
       doc.setDrawColor(226, 232, 240);
       doc.rect(14, y - 5, 182, 12, "FD");
@@ -669,7 +582,6 @@ export default function DashboardPage() {
       doc.text(safeText(burnoutText), 18, y + 3);
       y += 18;
 
-      // Tablo Başlıkları
       doc.setFillColor(241, 245, 249);
       doc.rect(14, y - 5, 182, 9, "F");
       doc.setFontSize(10);
@@ -680,7 +592,6 @@ export default function DashboardPage() {
       doc.text(isTr ? "Olcum Sayisi" : "Readings", 165, y + 1);
       y += 10;
 
-      // Tablo Satırları
       if (hrvHistory.length === 0) {
         doc.setTextColor(100, 116, 139);
         doc.text(
@@ -702,7 +613,6 @@ export default function DashboardPage() {
 
       y += 8;
 
-      // Dinamik Özet Kutusu
       doc.setFontSize(11);
       doc.setTextColor(14, 116, 144);
       doc.text(
@@ -723,11 +633,7 @@ export default function DashboardPage() {
       console.error("PDF olusturma hatasi:", err);
       alert(isTr ? "PDF olusturulamadi, lutfen tekrar deneyin." : "Could not generate PDF, please try again.");
     }
-
   };
-
-
-
 
   useEffect(() => {
     const applyUserData = (user: any) => {
@@ -738,7 +644,7 @@ export default function DashboardPage() {
 
       const fullName = (user.user_metadata?.full_name || "Kullanıcı").slice(0, 35);
       setUserName(fullName);
-      setUserEmail(user.email || "demo@example.com");
+      setUserEmail(user.email || "");
       setUserPlan(user.user_metadata?.plan || "free");
       setUserGoal(user.user_metadata?.onboarding_goal || "");
       setUserAvatar(user.user_metadata?.avatar_url || user.user_metadata?.picture || "");
@@ -765,7 +671,7 @@ export default function DashboardPage() {
       }
     };
 
-            const loadInitialUser = async () => {
+    const loadInitialUser = async () => {
       setLoading(true);
       const { data: { user }, error } = await supabase.auth.getUser();
 
@@ -783,8 +689,6 @@ export default function DashboardPage() {
       setIsHabitsLoaded(true);
       setLoading(false);
     };
-
-
 
     loadInitialUser();
 
@@ -876,7 +780,7 @@ SADECE RAKAM YAZ (Örn: 4). Başka hiçbir kelime veya açıklama yazma.
     }
   }, [selectedDay, habits, isHabitsLoaded]);
 
-     const generateRealtimeTip = async (level: number | null) => {
+  const generateRealtimeTip = async (level: number | null) => {
     if (!level) return;
     setIsTipLoading(true);
     setRealtimeAiTip("");
@@ -906,7 +810,6 @@ SADECE RAKAM YAZ (Örn: 4). Başka hiçbir kelime veya açıklama yazma.
           console.log("🟢 [Akeon AI Debug] Gemini Tip Yanıtı:", data);
 
           const text = data?.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
-          // Yarıda kesilmiş ("Zih", "Şu an zir" gibi) kısa yanıtları filtrele
           if (text && text.length > 20) {
             setRealtimeAiTip(text);
             setIsTipLoading(false);
@@ -1289,7 +1192,6 @@ SADECE RAKAM YAZ (Örn: 4). Başka hiçbir kelime veya açıklama yazma.
     });
   };
 
-
   const parseDurationInMinutes = (title: string): number | null => {
     const tLower = title.toLowerCase();
     
@@ -1324,6 +1226,20 @@ SADECE RAKAM YAZ (Örn: 4). Başka hiçbir kelime veya açıklama yazma.
     e.preventDefault();
     const cleanTitle = newHabitTitle.trim().slice(0, 50);
     if (!cleanTitle) return;
+
+    const now = new Date();
+    const dayMap = [6, 0, 1, 2, 3, 4, 5];
+    const todayIndex = dayMap[now.getDay()];
+    const selectedIndex = daysOfWeek.findIndex((d) => d.id === selectedDay);
+
+    if (selectedIndex < todayIndex) {
+      alert(
+        isTr
+          ? "Haftanın geçmiş günlerine yeni rutin eklenemez."
+          : "You cannot add new routines to past days of the week."
+      );
+      return;
+    }
 
     const maxAllowed = getPlanLimit(userPlan);
     if (currentDayHabits.length >= maxAllowed) {
@@ -1742,7 +1658,6 @@ SADECE RAKAM YAZ (Örn: 4). Başka hiçbir kelime veya açıklama yazma.
               </div>
             </div>
 
-
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
               <div className="lg:col-span-2 p-6 bg-slate-900/80 border border-slate-800/80 rounded-2xl shadow-lg">
                 <div className="flex items-center justify-between mb-6">
@@ -1861,22 +1776,6 @@ SADECE RAKAM YAZ (Örn: 4). Başka hiçbir kelime veya açıklama yazma.
                   >
                     {t.upgrade}
                   </button>
-
-                  <div className="mt-4 pt-4 border-t border-slate-800/80">
-                    <div className="p-3 bg-amber-500/10 border border-amber-500/30 rounded-xl flex items-center justify-between">
-                      <div>
-                        <h4 className="text-[11px] font-bold text-amber-400 uppercase tracking-wider">🛠️ Geliştirici Modu</h4>
-                        <p className="text-[10px] text-slate-400">Admin Yetkili Geçiş</p>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => setIsAdminOpen(true)}
-                        className="px-2.5 py-1 bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold text-[10px] rounded-lg transition cursor-pointer"
-                      >
-                        Plan Değiştir
-                      </button>
-                    </div>
-                  </div>
                 </div>
               </div>
             </div>
@@ -2036,8 +1935,8 @@ SADECE RAKAM YAZ (Örn: 4). Başka hiçbir kelime veya açıklama yazma.
                 </h3>
                 <p className="text-xs text-slate-400 mt-1">
                   {isTr
-                    ? "Bluetooth cihazından alınan gerçek ölçümlerle oluşturulan haftalık kalp hızı ve HRV özeti."
-                    : "Weekly heart rate and HRV summary built from real measurements via your Bluetooth device."}
+                    ? "Health Connect ve bağlı cihazlardan alınan gerçek ölçümlerle oluşturulan haftalık kalp hızı ve HRV özeti."
+                    : "Weekly heart rate and HRV summary built from real measurements via Health Connect and connected wearables."}
                 </p>
               </div>
 
@@ -2052,8 +1951,8 @@ SADECE RAKAM YAZ (Örn: 4). Başka hiçbir kelime veya açıklama yazma.
                     </h4>
                     <p className="text-xs text-slate-400 leading-relaxed">
                       {isTr
-                        ? "Kişisel HRV ve nabız grafiğiniz, bir Bluetooth saat veya nabız bandı bağlanıp ilk ölçümler alındığında otomatik olarak oluşturulacaktır."
-                        : "Your personal HRV and heart rate chart will be generated automatically once a Bluetooth wearable is connected and starts recording."}
+                        ? "Kişisel HRV ve nabız grafiğiniz, bir akıllı saat veya nabız bandı bağlanıp ilk ölçümler alındığında otomatik olarak oluşturulacaktır."
+                        : "Your personal HRV and heart rate chart will be generated automatically once a wearable is connected and starts recording."}
                     </p>
                   </div>
                   <button
@@ -2176,6 +2075,7 @@ SADECE RAKAM YAZ (Örn: 4). Başka hiçbir kelime veya açıklama yazma.
                   </div>
                 </div>
               )}
+
               {/* 3 GÜNLÜK HRV TÜKENMİŞLİK ERKEN UYARI KARTI */}
               <div className="p-4 bg-slate-950 border border-slate-800 rounded-xl space-y-2">
                 <div className="flex items-center justify-between gap-2">
@@ -2244,7 +2144,8 @@ SADECE RAKAM YAZ (Örn: 4). Başka hiçbir kelime veya açıklama yazma.
                     : "HRV (Heart Rate Variability) measures millisecond (ms) variations between heartbeats to reflect your autonomic nervous system's stress and recovery balance. Higher HRV (ms) values generally indicate stronger recovery and adaptability."}
                 </p>
               </div>
-                            {/* PLUS: HRV & SAĞLIK PDF RAPORU */}
+
+              {/* PLUS: HRV & SAĞLIK PDF RAPORU */}
               <div className="p-4 bg-slate-950 border border-purple-500/30 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div>
                   <h4 className="text-xs font-bold text-purple-400 uppercase tracking-wider flex items-center gap-2">
@@ -2266,7 +2167,6 @@ SADECE RAKAM YAZ (Örn: 4). Başka hiçbir kelime veya açıklama yazma.
                     : isTr ? "🔒 Plus ile İndir" : "🔒 Plus Feature"}
                 </button>
               </div>
-
             </div>
           </div>
         )}
@@ -2309,7 +2209,6 @@ SADECE RAKAM YAZ (Örn: 4). Başka hiçbir kelime veya açıklama yazma.
                   </div>
                 ) : !currentRoom ? (
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    {/* Yeni Oda Oluştur */}
                     <form onSubmit={handleCreateRoom} className="p-5 bg-slate-950 border border-slate-800 rounded-xl space-y-3">
                       <h4 className="text-sm font-bold text-white">
                         {isTr ? "✨ Yeni Odak Odası Oluştur" : "✨ Create Focus Room"}
@@ -2334,7 +2233,6 @@ SADECE RAKAM YAZ (Örn: 4). Başka hiçbir kelime veya açıklama yazma.
                       </button>
                     </form>
 
-                    {/* Davet Kodu ile Katıl */}
                     <form onSubmit={handleJoinRoom} className="p-5 bg-slate-950 border border-slate-800 rounded-xl space-y-3">
                       <h4 className="text-sm font-bold text-white">
                         {isTr ? "🔑 Davet Kodu ile Katıl" : "🔑 Join with Invite Code"}
@@ -2365,7 +2263,6 @@ SADECE RAKAM YAZ (Örn: 4). Başka hiçbir kelime veya açıklama yazma.
                   </div>
                 ) : (
                   <div className="space-y-4">
-                    {/* Aktif Oda Başlığı */}
                     <div className="p-4 bg-slate-950 border border-purple-500/30 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                       <div>
                         <h4 className="text-sm font-bold text-white">{currentRoom.name}</h4>
@@ -2395,7 +2292,6 @@ SADECE RAKAM YAZ (Örn: 4). Başka hiçbir kelime veya açıklama yazma.
                       </div>
                     </div>
 
-                    {/* Kendi Durumunu Güncelle */}
                     <div className="flex flex-col sm:flex-row gap-2">
                       <input
                         type="text"
@@ -2415,7 +2311,6 @@ SADECE RAKAM YAZ (Örn: 4). Başka hiçbir kelime veya açıklama yazma.
                       </button>
                     </div>
 
-                    {/* Üye Listesi */}
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                       {roomMembers.map((member) => (
                         <div key={member.id} className="p-4 bg-slate-950 border border-slate-800 rounded-xl flex items-center justify-between gap-3">
@@ -2539,8 +2434,8 @@ SADECE RAKAM YAZ (Örn: 4). Başka hiçbir kelime veya açıklama yazma.
                                 btLiveHrv ? ` • RR: ${btLiveHrv} ms` : ""
                               }`
                             : isTr
-                            ? "Saat, yüzük veya nabız bandı bağlandığında modeli burada otomatik görünür."
-                            : "Device model appears automatically once paired via Bluetooth."}
+                            ? "Saat, yüzük veya nabız bandı bağlandığında modeli ve Health Connect uyumluluğu burada otomatik görünür."
+                            : "Device model and Health Connect compatibility appear automatically once paired."}
                         </p>
                       </div>
                     </div>
@@ -2549,35 +2444,26 @@ SADECE RAKAM YAZ (Örn: 4). Başka hiçbir kelime veya açıklama yazma.
                       {btConnected ? (
                         <button
                           type="button"
-                          onClick={btDemoActive ? handleToggleDemoPulse : handleDisconnectBluetooth}
+                          onClick={handleDisconnectBluetooth}
                           className="w-full sm:w-auto px-4 py-2.5 bg-red-500/15 hover:bg-red-500/25 border border-red-500/30 text-red-400 font-bold text-xs rounded-xl transition cursor-pointer whitespace-nowrap"
                         >
                           {isTr ? "Bağlantıyı Kes" : "Disconnect"}
                         </button>
                       ) : (
-                        <>
-                          <button
-                            type="button"
-                            onClick={handleConnectBluetooth}
-                            disabled={btConnecting}
-                            className="flex-1 sm:flex-none px-4 py-2.5 bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-white font-bold text-xs rounded-xl transition shadow-lg shadow-cyan-500/20 disabled:opacity-50 cursor-pointer whitespace-nowrap"
-                          >
-                            {btConnecting
-                              ? isTr
-                                ? "Aranıyor..."
-                                : "Scanning..."
-                              : isTr
-                              ? "Bluetooth ile Bağla"
-                              : "Connect via Bluetooth"}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={handleToggleDemoPulse}
-                            className="px-4 py-2.5 bg-slate-900 hover:bg-slate-800 border border-slate-700 text-cyan-300 font-bold text-xs rounded-xl transition cursor-pointer whitespace-nowrap shrink-0"
-                          >
-                            🧪 Demo
-                          </button>
-                        </>
+                        <button
+                          type="button"
+                          onClick={handleConnectBluetooth}
+                          disabled={btConnecting}
+                          className="flex-1 sm:flex-none px-4 py-2.5 bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-white font-bold text-xs rounded-xl transition shadow-lg shadow-cyan-500/20 disabled:opacity-50 cursor-pointer whitespace-nowrap"
+                        >
+                          {btConnecting
+                            ? isTr
+                              ? "Aranıyor..."
+                              : "Scanning..."
+                            : isTr
+                            ? "Bluetooth ile Bağla"
+                            : "Connect via Bluetooth"}
+                        </button>
                       )}
                     </div>
                   </div>
@@ -2586,9 +2472,8 @@ SADECE RAKAM YAZ (Örn: 4). Başka hiçbir kelime veya açıklama yazma.
                     <p className="text-[11px] text-amber-400 font-medium">{btError}</p>
                   )}
                   <div className="pt-3 border-t border-slate-800/80">
-  <ConnectWearableButton />
-</div>
-
+                    <ConnectWearableButton />
+                  </div>
                 </div>
               </div>
             </div>
@@ -2774,17 +2659,12 @@ SADECE RAKAM YAZ (Örn: 4). Başka hiçbir kelime veya açıklama yazma.
 
                 <button
                   type="button"
-                  onClick={() => setOpenSettingPanel(openSettingPanel === "privacy" ? null : "privacy")}
+                  onClick={() => window.open(`/${locale}/privacy`, "_blank")}
                   className="w-full p-3 bg-slate-950 border border-slate-800 rounded-xl flex justify-between items-center hover:border-cyan-500 transition cursor-pointer text-left"
                 >
                   <span className="text-slate-300">{t.privacy}</span>
-                  <span className="text-cyan-400 font-bold">{openSettingPanel === "privacy" ? "Kapat ↑" : "İncele ↓"}</span>
+                  <span className="text-cyan-400 font-bold">{isTr ? "Görüntüle ↗" : "View ↗"}</span>
                 </button>
-                {openSettingPanel === "privacy" && (
-                  <div className="p-3 bg-slate-950/70 border border-slate-800 rounded-xl text-[11px] text-slate-300">
-                    {isTr ? "Verilerin Supabase Auth ile korunur ve üçüncü taraflarla paylaşılmaz." : "Your data is protected via Supabase Auth and never shared with third parties."}
-                  </div>
-                )}
 
                 <button
                   type="button"
@@ -2796,27 +2676,15 @@ SADECE RAKAM YAZ (Örn: 4). Başka hiçbir kelime veya açıklama yazma.
                 </button>
                 {openSettingPanel === "support" && (
                   <div className="p-3 bg-slate-950/70 border border-slate-800 rounded-xl text-[11px] text-slate-300">
-                    {isTr ? "Destek için: support@akeon.app adresine yazabilirsin." : "For support, reach out to support@akeon.app."}
+                    {isTr
+                      ? "Destek için: akeonsupport@gmail.com adresine yazabilirsin."
+                      : "For support, reach out to akeonsupport@gmail.com."}
                   </div>
                 )}
               </div>
             </div>
 
             <div className="p-6 bg-slate-900/90 border border-slate-800 rounded-2xl space-y-6">
-              <div className="p-4 bg-amber-500/10 border border-amber-500/30 rounded-xl flex items-center justify-between mb-4">
-                <div>
-                  <h4 className="text-xs font-bold text-amber-400 uppercase tracking-wider">🛠️ Geliştirici Modu (Admin Plan Geçişi)</h4>
-                  <p className="text-[11px] text-slate-400 mt-0.5">Test amacıyla ödeme yapmadan hesaba Pro veya Plus plan tanımlayın.</p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setIsAdminOpen(true)}
-                  className="px-3 py-1.5 bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold text-xs rounded-lg transition cursor-pointer"
-                >
-                  Plan Değiştir
-                </button>
-              </div>
-
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div>
                   <h3 className="text-sm font-bold text-cyan-400 tracking-wider">{t.membershipHeader}</h3>
@@ -2887,11 +2755,15 @@ SADECE RAKAM YAZ (Örn: 4). Başka hiçbir kelime veya açıklama yazma.
                     </ul>
                   </div>
                   <button
-                    disabled={userPlan === "pro"}
+                    disabled={userPlan === "pro" || userPlan === "plus"}
                     onClick={() => handleChangePlan("pro")}
-                    className="mt-6 w-full py-3 bg-cyan-400 hover:bg-cyan-300 text-slate-950 font-extrabold rounded-xl text-xs transition shadow-lg shadow-cyan-400/20 disabled:opacity-50 cursor-pointer"
+                    className="mt-6 w-full py-3 bg-cyan-400 hover:bg-cyan-300 text-slate-950 font-extrabold rounded-xl text-xs transition shadow-lg shadow-cyan-400/20 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
                   >
-                    {userPlan === "pro" ? t.activePlan : t.trialBtn}
+                    {userPlan === "pro"
+                      ? t.activePlan
+                      : userPlan === "plus"
+                      ? (isTr ? "Daha Üst Plan Aktif" : "Higher Plan Active")
+                      : t.trialBtn}
                   </button>
                 </div>
 
@@ -3026,71 +2898,6 @@ SADECE RAKAM YAZ (Örn: 4). Başka hiçbir kelime veya açıklama yazma.
         </div>
       )}
 
-      {isAdminOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm">
-          <div className="w-full max-w-sm rounded-2xl border border-slate-800 bg-slate-900 p-6 shadow-2xl space-y-4">
-            <div>
-              <h3 className="text-lg font-bold text-white flex items-center gap-2">⚡ Developer Admin Pass</h3>
-              <p className="text-xs text-slate-400 mt-0.5">Test amacıyla planınızı anında değiştirin.</p>
-            </div>
-
-            <div className="space-y-3">
-              <div>
-                <label className="block text-xs font-semibold text-slate-300 mb-1">Atanacak Plan</label>
-                <select
-                  value={selectedAdminPlan}
-                  onChange={(e) => setSelectedAdminPlan(e.target.value as any)}
-                  className="w-full rounded-xl border border-slate-700 bg-slate-800 p-2.5 text-sm font-medium text-white focus:outline-none focus:ring-2 focus:ring-cyan-400"
-                >
-                  <option value="free">Basic (Günlük Max 4 Rutin)</option>
-                  <option value="pro">Akeon Pro (Günlük Max 10 Rutin)</option>
-                  <option value="plus">Akeon Plus (Günlük Max 25 Rutin)</option>
-                </select>
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-300 mb-1">Admin Şifresi</label>
-                <input
-                  type="password"
-                  placeholder="Şifreyi girin..."
-                  value={adminPassword}
-                  onChange={(e) => {
-                    setAdminPassword(e.target.value);
-                    setAdminError("");
-                  }}
-                  className="w-full rounded-xl border border-slate-700 bg-slate-800 p-2.5 text-sm text-white focus:outline-none focus:ring-2 focus:ring-cyan-400"
-                />
-              </div>
-
-              {adminError && (
-                <p className="text-xs font-semibold text-red-400">{adminError}</p>
-              )}
-            </div>
-
-            <div className="flex items-center justify-end gap-2 pt-2">
-              <button
-                type="button"
-                onClick={() => {
-                  setIsAdminOpen(false);
-                  setAdminError("");
-                }}
-                className="rounded-xl px-4 py-2 text-xs font-medium text-slate-400 hover:bg-slate-800 cursor-pointer"
-              >
-                İptal
-              </button>
-              <button
-                type="button"
-                onClick={handleAdminBypass}
-                disabled={adminLoading}
-                className="rounded-xl bg-cyan-400 hover:bg-cyan-300 text-slate-950 font-bold px-4 py-2 text-xs transition-opacity disabled:opacity-50 cursor-pointer"
-              >
-                {adminLoading ? "Güncelleniyor..." : "Planı Etkinleştir"}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
       {showUpgradeModal && (
         <div className="fixed inset-0 bg-slate-950/80 backdrop-blur-md flex items-center justify-center p-4 z-50">
           <div className="bg-slate-900 border border-slate-800 rounded-2xl max-w-lg w-full p-6 shadow-2xl relative">
@@ -3129,12 +2936,14 @@ SADECE RAKAM YAZ (Örn: 4). Başka hiçbir kelime veya açıklama yazma.
                   </ul>
                 </div>
                 <button
-                  disabled={userPlan === "pro"}
+                  disabled={userPlan === "pro" || userPlan === "plus"}
                   onClick={() => handleChangePlan("pro")}
                   className="w-full py-2 bg-cyan-400 hover:bg-cyan-300 text-slate-950 font-bold rounded-lg text-xs cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   {userPlan === "pro"
                     ? t.activePlan
+                    : userPlan === "plus"
+                    ? (isTr ? "Daha Üst Plan Aktif" : "Higher Plan Active")
                     : isTr
                     ? "7 Günlük Denemeyi Başlat"
                     : "Start 7-Day Trial"}
@@ -3260,3 +3069,4 @@ SADECE RAKAM YAZ (Örn: 4). Başka hiçbir kelime veya açıklama yazma.
     </div>
   );
 }
+
