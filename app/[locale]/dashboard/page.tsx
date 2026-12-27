@@ -120,6 +120,13 @@ export default function DashboardPage() {
   const [downgradeNote, setDowngradeNote] = useState<string>("");
   const [activeTab, setActiveTab] = useState<"overview" | "habits" | "analytics" | "group" | "settings">("overview");
 
+  // Madde 13: Günlük Giriş Ödülü & Ritim Puanı State'leri
+  const [ritimPoints, setRitimPoints] = useState<number>(0);
+  const [loginStreak, setLoginStreak] = useState<number>(0);
+  const [canClaimDaily, setCanClaimDaily] = useState<boolean>(false);
+  const [dailyRewardAmount, setDailyRewardAmount] = useState<number>(20);
+  const [showDailyModal, setShowDailyModal] = useState<boolean>(false);
+
   useEffect(() => {
     const updateTime = () => {
       const now = new Date();
@@ -284,7 +291,6 @@ export default function DashboardPage() {
     try {
       const { Capacitor } = await import("@capacitor/core");
 
-      // Web ortamındaysak sadece seçili saatin Health Connect uyumluluğunu göster
       if (!Capacitor.isNativePlatform()) {
         const hasDevice = wearableDevice && wearableDevice !== "No wearable";
         setBtError(
@@ -299,7 +305,6 @@ export default function DashboardPage() {
         return;
       }
 
-      // Android (APK) içindeyse Health Connect durumunu ve izinleri kontrol et
       const { Health } = await import("@capgo/capacitor-health");
       const available = await Health.isAvailable();
 
@@ -313,7 +318,6 @@ export default function DashboardPage() {
         return;
       }
 
-      // Bağlı / seçili saat bilgisini belirle ve Health Connect uyumlu olarak işaretle
       const activeDevice =
         wearableDevice && wearableDevice !== "No wearable"
           ? wearableDevice
@@ -367,9 +371,8 @@ export default function DashboardPage() {
         const available = await Health.isAvailable();
         if (!available?.available) return;
 
-        // İzinleri sessizce kontrol et (kullanıcı daha önce izin vermişse direkt çeker)
         const endDate = new Date();
-        const startDate = new Date(endDate.getTime() - 24 * 60 * 60 * 1000); // Son 24 saat
+        const startDate = new Date(endDate.getTime() - 24 * 60 * 60 * 1000);
 
         const hrRes: any = await Health.readSamples({
           dataType: "heartRate",
@@ -412,7 +415,6 @@ export default function DashboardPage() {
 
     syncHealthConnect();
 
-    // Uygulama arka plandan öne geldiğinde tekrar senkronize et
     const handleVisibility = () => {
       if (document.visibilityState === "visible") {
         syncHealthConnect();
@@ -500,7 +502,7 @@ export default function DashboardPage() {
 
   const currentDayHabits = habits.filter((h) => h.day === selectedDay);
 
-  // Madde 7: Otomatik Odak Modu Senkronizasyonu (Düzeltilmiş)
+  // Madde 7: Otomatik Odak Modu Senkronizasyonu
   const [isAutoFocusActive, setIsAutoFocusActive] = useState(false);
 
   useEffect(() => {
@@ -569,7 +571,7 @@ export default function DashboardPage() {
   // Madde 8: Sirkadyen Ritim Hesaplamaları & Sesli Özet
   const sleepHoursNum = parseFloat(sleepTarget) || 8;
   const caffeineHoursNum = parseFloat(caffeineBuffer) || 8;
-  const wakeHour = 7; // Varsayılan uyanış 07:00
+  const wakeHour = 7;
   const bedTimeMin = ((wakeHour * 60 - sleepHoursNum * 60) % 1440 + 1440) % 1440;
   const caffeineCutoffMin = ((bedTimeMin - caffeineHoursNum * 60) % 1440 + 1440) % 1440;
   const recommendedBedTime = formatTimeMinutes(bedTimeMin);
@@ -821,6 +823,40 @@ export default function DashboardPage() {
         const savedHabits = localStorage.getItem("omni_habits_dashboard");
         if (savedHabits) setHabits(JSON.parse(savedHabits));
       }
+
+      // Madde 13: Puan & Streak verisini yükle
+      const metaPoints = Number(
+        user.user_metadata?.ritim_points ??
+          (typeof window !== "undefined" ? localStorage.getItem("omni_ritim_points") : 0) ??
+          0
+      );
+      const metaStreak = Number(
+        user.user_metadata?.login_streak ??
+          (typeof window !== "undefined" ? localStorage.getItem("omni_login_streak") : 0) ??
+          0
+      );
+      const lastClaim =
+        user.user_metadata?.last_claim_date ||
+        (typeof window !== "undefined" ? localStorage.getItem("omni_last_claim_date") : "") ||
+        "";
+
+      setRitimPoints(metaPoints);
+      setLoginStreak(metaStreak);
+
+      const todayStr = new Date().toISOString().slice(0, 10);
+      const yesterday = new Date();
+      yesterday.setDate(yesterday.getDate() - 1);
+      const yesterdayStr = yesterday.toISOString().slice(0, 10);
+
+      if (lastClaim !== todayStr) {
+        const nextStreak = lastClaim === yesterdayStr ? metaStreak + 1 : 1;
+        const reward = nextStreak % 7 === 0 ? 100 : Math.min(50, 20 + (nextStreak - 1) * 5);
+        setDailyRewardAmount(reward);
+        setCanClaimDaily(true);
+        setShowDailyModal(true);
+      } else {
+        setCanClaimDaily(false);
+      }
     };
 
     const loadInitialUser = async () => {
@@ -886,7 +922,6 @@ export default function DashboardPage() {
 
     if (apiKey) {
       try {
-        console.log("🚀 [Akeon AI Debug] Gemini Odak Analizi İsteği Gönderiliyor...");
         const habitDescriptions = dayHabits.map(h => `${h.title} (Beyin Yükü: ${h.level}/5, Saat: ${h.suggestedTime})`).join(", ");
         const prompt = `
 Sen Akeon uygulamasının nöro-bilişsel AI analizörüsün.
@@ -901,12 +936,8 @@ SADECE RAKAM YAZ (Örn: 4). Başka hiçbir kelime veya açıklama yazma.
           body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }] })
         });
 
-        if (!res.ok) {
-          console.warn(`⚠️ [Akeon AI Debug] Gemini Odak Analizi API isteği başarısız oldu (Status: ${res.status}). Fallback hesaplaması devreye giriyor.`);
-        } else {
+        if (res.ok) {
           const data = await res.json();
-          console.log("🟢 [Akeon AI Debug] Gemini Odak Yanıtı:", data);
-
           const scoreStr = data?.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
           const parsed = parseInt(scoreStr, 10);
           if (!isNaN(parsed) && parsed >= 1 && parsed <= 5) {
@@ -916,7 +947,7 @@ SADECE RAKAM YAZ (Örn: 4). Başka hiçbir kelime veya açıklama yazma.
           }
         }
       } catch (err) {
-        console.error("❌ [Akeon AI Debug] AI Odak Analiz hatası:", err);
+        console.error("AI Odak Analiz hatası:", err);
       }
     }
 
@@ -940,7 +971,6 @@ SADECE RAKAM YAZ (Örn: 4). Başka hiçbir kelime veya açıklama yazma.
 
     if (apiKey) {
       try {
-        console.log("🚀 [Akeon AI Debug] Gemini Canlı Tip İsteği Gönderiliyor...");
         const prompt = `Kullanıcının AI tarafından analiz edilmiş anlık zihinsel odak seviyesi: ${level}/5. Bu seviyedeki bir öğrenci/çalışan için tam şu an uygulanabilecek 1-2 cümlelik kişiselleştirilmiş, eyleme geçirici, özgün bir AI ritim ve odak tavsiyesi üret. Sadece tavsiye metnini yaz.`;
 
         const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${apiKey}`, {
@@ -955,12 +985,8 @@ SADECE RAKAM YAZ (Örn: 4). Başka hiçbir kelime veya açıklama yazma.
           }),
         });
 
-        if (!res.ok) {
-          console.warn(`⚠️ [Akeon AI Debug] Gemini Tip API isteği başarısız oldu (Status: ${res.status}). Fallback devreye giriyor.`);
-        } else {
+        if (res.ok) {
           const data = await res.json();
-          console.log("🟢 [Akeon AI Debug] Gemini Tip Yanıtı:", data);
-
           const text = data?.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
           if (text && text.length > 20) {
             setRealtimeAiTip(text);
@@ -969,7 +995,7 @@ SADECE RAKAM YAZ (Örn: 4). Başka hiçbir kelime veya açıklama yazma.
           }
         }
       } catch (err) {
-        console.error("❌ [Akeon AI Debug] AI Tip alma hatası:", err);
+        console.error("AI Tip alma hatası:", err);
       }
     }
 
@@ -1044,7 +1070,6 @@ SADECE RAKAM YAZ (Örn: 4). Başka hiçbir kelime veya açıklama yazma.
 
     fetchUserRoom();
 
-    // Oda verilerini her 10 saniyede bir otomatik güncelle
     const interval = setInterval(() => {
       if (document.visibilityState === "visible") {
         fetchUserRoom();
@@ -1290,6 +1315,48 @@ SADECE RAKAM YAZ (Örn: 4). Başka hiçbir kelime veya açıklama yazma.
     }
   };
 
+  // Madde 13: Günlük Giriş Ödülü Alma Fonksiyonu
+  const handleClaimDailyReward = async () => {
+    const todayStr = new Date().toISOString().slice(0, 10);
+    const yesterday = new Date();
+    yesterday.setDate(yesterday.getDate() - 1);
+    const yesterdayStr = yesterday.toISOString().slice(0, 10);
+
+    const lastClaim = typeof window !== "undefined" ? localStorage.getItem("omni_last_claim_date") || "" : "";
+    const nextStreak = lastClaim === yesterdayStr ? loginStreak + 1 : 1;
+    const reward = nextStreak % 7 === 0 ? 100 : Math.min(50, 20 + (nextStreak - 1) * 5);
+    const nextPoints = ritimPoints + reward;
+
+    setRitimPoints(nextPoints);
+    setLoginStreak(nextStreak);
+    setCanClaimDaily(false);
+    setShowDailyModal(false);
+
+    if (typeof window !== "undefined") {
+      localStorage.setItem("omni_ritim_points", String(nextPoints));
+      localStorage.setItem("omni_login_streak", String(nextStreak));
+      localStorage.setItem("omni_last_claim_date", todayStr);
+    }
+
+    try {
+      await supabase.auth.updateUser({
+        data: {
+          ritim_points: nextPoints,
+          login_streak: nextStreak,
+          last_claim_date: todayStr,
+        },
+      });
+      setUpdateMsg(
+        isTr
+          ? `🎁 +${reward} Ritim Puanı kazanıldı! (${nextStreak} günlük seri)`
+          : `🎁 +${reward} Rhythm Points claimed! (${nextStreak}-day streak)`
+      );
+      setTimeout(() => setUpdateMsg(""), 4000);
+    } catch (err) {
+      console.error("Günlük ödül kaydetme hatası:", err);
+    }
+  };
+
   const handleLogout = async () => {
     await supabase.auth.signOut();
     localStorage.removeItem("omni_user_name");
@@ -1428,15 +1495,9 @@ SADECE RAKAM YAZ (Örn: 4). Başka hiçbir kelime veya açıklama yazma.
     let generatedTaskTip = "";
 
     try {
-      console.log("🚀 [Akeon AI Debug] Gemini Planlama İsteği Gönderiliyor. Görev:", cleanTitle);
-
       const result: any = await generateGeminiPlan(cleanTitle, userPlan);
 
-      if (!result?.success) {
-        console.warn("⚡ [Akeon AI Debug] Gemini Planlama hatası:", result?.error);
-      } else if (result?.data) {
-        console.log("🟢 [Akeon AI Debug] Gemini Planlama Yanıtı:", result.data);
-
+      if (result?.success && result?.data) {
         if (result.data.timeSlot) {
           finalTimeSlot = result.data.timeSlot.replace(/\./g, ":");
         }
@@ -1449,7 +1510,7 @@ SADECE RAKAM YAZ (Örn: 4). Başka hiçbir kelime veya açıklama yazma.
         }
       }
     } catch (err) {
-      console.error("❌ [Akeon AI Debug] AI Akıllı Analiz hatası:", err);
+      console.error("AI Akıllı Analiz hatası:", err);
     } finally {
       if (!finalTimeSlot) {
         const durationMinutes = detectedDuration || (isSleepTask ? Math.round(sleepHoursNum * 60) : 60);
@@ -1612,25 +1673,39 @@ SADECE RAKAM YAZ (Örn: 4). Başka hiçbir kelime veya açıklama yazma.
             )}
           </div>
 
-          <button
-            onClick={() => setShowUpgradeModal(true)}
-            className="cursor-pointer hover:opacity-90 transition text-left shrink-0 self-start sm:self-auto"
-          >
-            {userPlan === "plus" ? (
-              <span className="px-4 py-2 bg-gradient-to-r from-purple-600 to-indigo-600 text-white font-bold text-xs rounded-xl shadow-lg shadow-purple-500/20 flex items-center gap-1.5 border border-purple-400/30">
-                ✨ Plus Member
-              </span>
-            ) : userPlan === "pro" ? (
-              <span className="px-4 py-2 bg-cyan-500/10 border border-cyan-500/40 text-cyan-400 font-bold text-xs rounded-xl shadow-lg shadow-cyan-500/10 flex items-center gap-1.5">
-                ⚡ Pro Member
-              </span>
-            ) : (
-              <span className="px-4 py-2 bg-slate-800 border border-slate-700 text-slate-300 font-bold text-xs rounded-xl flex items-center gap-1 hover:border-slate-600">
-                🌱 Basic ($0)
-              </span>
-            )}
-          </button>
+          <div className="flex items-center gap-2 self-start sm:self-auto flex-wrap">
+            <div className="px-3 py-2 bg-slate-900 border border-amber-500/30 rounded-xl text-xs font-bold text-amber-400 flex items-center gap-1.5">
+              <span>🔥 {loginStreak}</span>
+              <span className="text-slate-600">|</span>
+              <span>💎 {ritimPoints} RP</span>
+            </div>
+
+            <button
+              onClick={() => setShowUpgradeModal(true)}
+              className="cursor-pointer hover:opacity-90 transition text-left shrink-0"
+            >
+              {userPlan === "plus" ? (
+                <span className="px-4 py-2 bg-gradient-to-r from-purple-600 to-indigo-600 text-white font-bold text-xs rounded-xl shadow-lg shadow-purple-500/20 flex items-center gap-1.5 border border-purple-400/30">
+                  ✨ Plus Member
+                </span>
+              ) : userPlan === "pro" ? (
+                <span className="px-4 py-2 bg-cyan-500/10 border border-cyan-500/40 text-cyan-400 font-bold text-xs rounded-xl shadow-lg shadow-cyan-500/10 flex items-center gap-1.5">
+                  ⚡ Pro Member
+                </span>
+              ) : (
+                <span className="px-4 py-2 bg-slate-800 border border-slate-700 text-slate-300 font-bold text-xs rounded-xl flex items-center gap-1 hover:border-slate-600">
+                  🌱 Basic ($0)
+                </span>
+              )}
+            </button>
+          </div>
         </header>
+
+        {updateMsg && (
+          <div className="p-4 bg-cyan-500/10 border border-cyan-500/30 rounded-xl text-cyan-400 text-xs font-bold">
+            {updateMsg}
+          </div>
+        )}
 
         {isAutoFocusActive && (
           <div className="px-4 py-3 rounded-xl bg-indigo-500/15 border border-indigo-500/30 flex items-center justify-between gap-3 text-xs text-indigo-200 shadow-lg">
@@ -2547,12 +2622,6 @@ SADECE RAKAM YAZ (Örn: 4). Başka hiçbir kelime veya açıklama yazma.
                 </span>
               )}
             </div>
-
-            {updateMsg && (
-              <div className="p-4 bg-cyan-500/10 border border-cyan-500/30 rounded-xl text-cyan-400 text-xs font-bold">
-                {updateMsg}
-              </div>
-            )}
             
             <div className="p-6 bg-slate-900/90 border border-slate-800 rounded-2xl space-y-6">
               <h3 className="text-sm font-bold text-cyan-400 tracking-wider">{t.sec1Title}</h3>
@@ -2597,7 +2666,6 @@ SADECE RAKAM YAZ (Örn: 4). Başka hiçbir kelime veya açıklama yazma.
                 </button>
               </div>
 
-              {/* OTOMATİK CANLI CİHAZ DURUM KARTI */}
               <div className="pt-4 border-t border-slate-800/80">
                 <div className="p-4 bg-slate-950 border border-slate-800 rounded-xl space-y-4">
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -3256,6 +3324,39 @@ SADECE RAKAM YAZ (Örn: 4). Başka hiçbir kelime veya açıklama yazma.
                 {isTr ? "Onayla ve Basic'e Geç" : "Confirm Downgrade"}
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {showDailyModal && canClaimDaily && (
+        <div className="fixed inset-0 bg-slate-950/85 backdrop-blur-md flex items-center justify-center p-4 z-50">
+          <div className="bg-slate-900 border border-amber-500/40 rounded-2xl max-w-sm w-full p-6 shadow-2xl text-center space-y-4">
+            <div className="w-16 h-16 mx-auto rounded-full bg-amber-500/15 border border-amber-500/40 flex items-center justify-center text-3xl animate-bounce">
+              🎁
+            </div>
+            <div>
+              <h3 className="text-lg font-black text-white">
+                {isTr ? "Günlük Giriş Ödülü!" : "Daily Login Reward!"}
+              </h3>
+              <p className="text-xs text-slate-400 mt-1">
+                {isTr
+                  ? "Ritim serini koruduğun için bugünkü ödülün hazır."
+                  : "Thanks for keeping your rhythm! Claim today's reward."}
+              </p>
+            </div>
+            <div className="p-4 bg-slate-950 border border-slate-800 rounded-xl">
+              <div className="text-3xl font-black text-amber-400">+{dailyRewardAmount} RP</div>
+              <div className="text-[11px] text-slate-400 mt-1">
+                {isTr ? "Mevcut Seri:" : "Current Streak:"} 🔥 {loginStreak + 1} {isTr ? "gün" : "days"}
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={handleClaimDailyReward}
+              className="w-full py-3 bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-slate-950 font-black rounded-xl text-xs transition cursor-pointer shadow-lg shadow-amber-500/20"
+            >
+              {isTr ? "Ödülü Al" : "Claim Reward"}
+            </button>
           </div>
         </div>
       )}
