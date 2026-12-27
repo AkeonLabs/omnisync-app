@@ -127,6 +127,20 @@ export default function DashboardPage() {
   const [dailyRewardAmount, setDailyRewardAmount] = useState<number>(20);
   const [showDailyModal, setShowDailyModal] = useState<boolean>(false);
 
+  // Madde 14 & 15: Avatar Mağazası State'leri
+  const avatarShopItems = [
+    { id: "cyber_wolf", name: isTr ? "Siber Kurt" : "Cyber Wolf", icon: "🐺", price: 50, color: "from-cyan-500 to-blue-600" },
+    { id: "focus_samurai", name: isTr ? "Odak Samurayı" : "Focus Samurai", icon: "🥷", price: 100, color: "from-indigo-500 to-purple-600" },
+    { id: "cosmic_astro", name: isTr ? "Kozmik Astronot" : "Cosmic Astronaut", icon: "🧑‍🚀", price: 150, color: "from-emerald-500 to-teal-600" },
+    { id: "golden_phoenix", name: isTr ? "Altın Anka" : "Golden Phoenix", icon: "🔥", price: 250, color: "from-amber-400 to-orange-600" },
+    { id: "zen_dragon", name: isTr ? "Zen Ejderhası" : "Zen Dragon", icon: "🐉", price: 400, color: "from-rose-500 to-purple-700" },
+    { id: "omni_crown", name: isTr ? "Akeon Tacı" : "Akeon Crown", icon: "👑", price: 600, color: "from-yellow-400 to-amber-600" },
+  ];
+
+  const [ownedAvatars, setOwnedAvatars] = useState<string[]>([]);
+  const [equippedAvatar, setEquippedAvatar] = useState<string>("");
+  const [showShopModal, setShowShopModal] = useState<boolean>(false);
+
   useEffect(() => {
     const updateTime = () => {
       const now = new Date();
@@ -226,7 +240,6 @@ export default function DashboardPage() {
     { date: string; label: string; bpm: number; hrvMs: number | null; count: number }[]
   >([]);
 
-  // Kayıtlı HRV geçmişini yükle
   useEffect(() => {
     if (typeof window === "undefined") return;
     try {
@@ -237,7 +250,6 @@ export default function DashboardPage() {
     }
   }, []);
 
-  // Anlık bpm ve RR (ms) geldikçe bugünün ortalamasını kaydet
   useEffect(() => {
     if (!btConnected || !btLiveBpm) return;
     const todayKey = new Date().toISOString().slice(0, 10);
@@ -358,7 +370,6 @@ export default function DashboardPage() {
     setBtDeviceRef(null);
   };
 
-  // Android (Capacitor) Otomatik Health Connect Senkronizasyonu
   useEffect(() => {
     let isMounted = true;
 
@@ -477,11 +488,6 @@ export default function DashboardPage() {
     return 4;
   };
 
-  const normalizeTime = (timeStr: string) => {
-    if (!timeStr) return "00:00";
-    return timeStr.replace(/\./g, ":").trim();
-  };
-
   const parseMin = (tStr: string) => {
     const [hh, mm] = tStr.split(":").map(Number);
     return (hh || 0) * 60 + (mm || 0);
@@ -502,7 +508,6 @@ export default function DashboardPage() {
 
   const currentDayHabits = habits.filter((h) => h.day === selectedDay);
 
-  // Madde 7: Otomatik Odak Modu Senkronizasyonu
   const [isAutoFocusActive, setIsAutoFocusActive] = useState(false);
 
   useEffect(() => {
@@ -538,7 +543,6 @@ export default function DashboardPage() {
     return () => clearInterval(interval);
   }, [autoFocusSync, habits]);
 
-  // 3 Günlük HRV Tükenmişlik Erken Uyarı Analizi (Pro / Plus)
   const getBurnoutStatus = () => {
     const validDays = hrvHistory.filter((d) => d.hrvMs != null);
     if (validDays.length < 3) {
@@ -568,7 +572,6 @@ export default function DashboardPage() {
 
   const burnoutStatus = getBurnoutStatus();
 
-  // Madde 8: Sirkadyen Ritim Hesaplamaları & Sesli Özet
   const sleepHoursNum = parseFloat(sleepTarget) || 8;
   const caffeineHoursNum = parseFloat(caffeineBuffer) || 8;
   const wakeHour = 7;
@@ -593,7 +596,6 @@ export default function DashboardPage() {
     window.speechSynthesis.speak(utter);
   };
 
-  // HRV & Sağlık PDF Raporu İndir (Plus)
   const handleExportHrvPdf = async () => {
     if (userPlan !== "plus") {
       setShowUpgradeModal(true);
@@ -857,6 +859,17 @@ export default function DashboardPage() {
       } else {
         setCanClaimDaily(false);
       }
+
+      // Madde 15: Avatar Mağazası verilerini yükle
+      const savedOwned =
+        user.user_metadata?.owned_avatars ||
+        (typeof window !== "undefined" ? JSON.parse(localStorage.getItem("omni_owned_avatars") || "[]") : []);
+      const savedEquipped =
+        user.user_metadata?.equipped_avatar ||
+        (typeof window !== "undefined" ? localStorage.getItem("omni_equipped_avatar") || "" : "");
+
+      setOwnedAvatars(Array.isArray(savedOwned) ? savedOwned : []);
+      setEquippedAvatar(savedEquipped);
     };
 
     const loadInitialUser = async () => {
@@ -1016,7 +1029,6 @@ SADECE RAKAM YAZ (Örn: 4). Başka hiçbir kelime veya açıklama yazma.
     }
   }, [aiEvaluatedFocus]);
 
-  // Gerçek Social Party (Supabase) state'leri
   const [currentRoom, setCurrentRoom] = useState<any | null>(null);
   const [roomMembers, setRoomMembers] = useState<any[]>([]);
   const [roomNameInput, setRoomNameInput] = useState<string>("");
@@ -1234,12 +1246,14 @@ SADECE RAKAM YAZ (Örn: 4). Başka hiçbir kelime veya açıklama yazma.
       reader.onloadend = async () => {
         const base64String = reader.result as string;
         setUserAvatar(base64String);
+        setEquippedAvatar("");
         if (typeof window !== "undefined") {
           localStorage.setItem("omni_user_avatar", base64String);
+          localStorage.removeItem("omni_equipped_avatar");
         }
         try {
           await supabase.auth.updateUser({
-            data: { avatar_url: base64String }
+            data: { avatar_url: base64String, equipped_avatar: "" }
           });
           setUpdateMsg(isTr ? "Profil fotoğrafı güncellendi!" : "Profile picture updated!");
           setTimeout(() => setUpdateMsg(""), 3000);
@@ -1357,6 +1371,54 @@ SADECE RAKAM YAZ (Örn: 4). Başka hiçbir kelime veya açıklama yazma.
     }
   };
 
+  // Madde 15: Avatar Satın Alma / Kuşanma
+  const handleBuyOrEquipAvatar = async (item: { id: string; price: number; name: string }) => {
+    if (ownedAvatars.includes(item.id)) {
+      setEquippedAvatar(item.id);
+      if (typeof window !== "undefined") {
+        localStorage.setItem("omni_equipped_avatar", item.id);
+      }
+      await supabase.auth.updateUser({ data: { equipped_avatar: item.id } });
+      setUpdateMsg(isTr ? `✨ ${item.name} kuşanıldı!` : `✨ ${item.name} equipped!`);
+      setTimeout(() => setUpdateMsg(""), 3000);
+      return;
+    }
+
+    if (ritimPoints < item.price) {
+      alert(isTr ? "Yeterli Ritim Puanın (RP) yok!" : "Not enough Rhythm Points (RP)!");
+      return;
+    }
+
+    const nextPoints = ritimPoints - item.price;
+    const nextOwned = [...ownedAvatars, item.id];
+
+    setRitimPoints(nextPoints);
+    setOwnedAvatars(nextOwned);
+    setEquippedAvatar(item.id);
+
+    if (typeof window !== "undefined") {
+      localStorage.setItem("omni_ritim_points", String(nextPoints));
+      localStorage.setItem("omni_owned_avatars", JSON.stringify(nextOwned));
+      localStorage.setItem("omni_equipped_avatar", item.id);
+    }
+
+    try {
+      await supabase.auth.updateUser({
+        data: {
+          ritim_points: nextPoints,
+          owned_avatars: nextOwned,
+          equipped_avatar: item.id,
+        },
+      });
+      setUpdateMsg(
+        isTr ? `🛍️ ${item.name} satın alındı ve kuşanıldı!` : `🛍️ ${item.name} purchased and equipped!`
+      );
+      setTimeout(() => setUpdateMsg(""), 4000);
+    } catch (err) {
+      console.error("Avatar satın alma hatası:", err);
+    }
+  };
+
   const handleLogout = async () => {
     await supabase.auth.signOut();
     localStorage.removeItem("omni_user_name");
@@ -1366,9 +1428,36 @@ SADECE RAKAM YAZ (Örn: 4). Başka hiçbir kelime veya açıklama yazma.
     router.push(`/${locale}`);
   };
 
-  const toggleHabit = (id: number) => {
-    const updated = habits.map((h) => (h.id === id ? { ...h, completed: !h.completed } : h));
+  // Madde 14: Rutin tamamlama puanı ile güncellenmiş toggleHabit
+  const toggleHabit = async (id: number) => {
+    const target = habits.find((h) => h.id === id);
+    if (!target) return;
+
+    const nextCompleted = !target.completed;
+    const updated = habits.map((h) => (h.id === id ? { ...h, completed: nextCompleted } : h));
     syncHabitsToCloud(updated);
+
+    const earned = Math.max(10, Math.min(25, (target.level || 2) * 5));
+    const delta = nextCompleted ? earned : -earned;
+    const nextPoints = Math.max(0, ritimPoints + delta);
+
+    setRitimPoints(nextPoints);
+    if (typeof window !== "undefined") {
+      localStorage.setItem("omni_ritim_points", String(nextPoints));
+    }
+    try {
+      await supabase.auth.updateUser({
+        data: { ritim_points: nextPoints },
+      });
+      if (nextCompleted) {
+        setUpdateMsg(
+          isTr ? `💎 +${earned} RP kazanıldı! (${target.title})` : `💎 +${earned} RP earned! (${target.title})`
+        );
+        setTimeout(() => setUpdateMsg(""), 3000);
+      }
+    } catch (err) {
+      console.error("Puan güncelleme hatası:", err);
+    }
   };
 
   const deleteHabit = (id: number) => {
@@ -1535,6 +1624,8 @@ SADECE RAKAM YAZ (Örn: 4). Başka hiçbir kelime veya açıklama yazma.
     }
   };
 
+  const activeShopAvatar = avatarShopItems.find((a) => a.id === equippedAvatar);
+
   if (loading) {
     return (
       <div className="min-h-screen bg-slate-950 text-white flex items-center justify-center">
@@ -1626,7 +1717,11 @@ SADECE RAKAM YAZ (Örn: 4). Başka hiçbir kelime veya açıklama yazma.
           <div className="flex items-center gap-3 mb-3">
             <label className="relative cursor-pointer group" title="Profil Fotoğrafını Değiştir">
               <input type="file" accept="image/*" onChange={handleAvatarChange} className="hidden" />
-              {userAvatar ? (
+              {activeShopAvatar ? (
+                <div className={`w-9 h-9 rounded-full bg-gradient-to-tr ${activeShopAvatar.color} flex items-center justify-center text-lg border-2 border-amber-400 shadow-md group-hover:opacity-80 transition`}>
+                  {activeShopAvatar.icon}
+                </div>
+              ) : userAvatar ? (
                 <img src={userAvatar} alt="Profile" className="w-9 h-9 rounded-full object-cover border-2 border-cyan-500 shadow-md group-hover:opacity-80 transition" />
               ) : (
                 <div className="w-9 h-9 rounded-full bg-gradient-to-tr from-cyan-500 to-blue-600 flex items-center justify-center font-bold text-white text-xs shadow-md group-hover:opacity-80 transition">
@@ -1674,11 +1769,17 @@ SADECE RAKAM YAZ (Örn: 4). Başka hiçbir kelime veya açıklama yazma.
           </div>
 
           <div className="flex items-center gap-2 self-start sm:self-auto flex-wrap">
-            <div className="px-3 py-2 bg-slate-900 border border-amber-500/30 rounded-xl text-xs font-bold text-amber-400 flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => setShowShopModal(true)}
+              title={isTr ? "Avatar Mağazasını Aç" : "Open Avatar Shop"}
+              className="px-3 py-2 bg-slate-900 hover:bg-slate-800 border border-amber-500/40 rounded-xl text-xs font-bold text-amber-400 flex items-center gap-1.5 transition cursor-pointer shadow-lg shadow-amber-500/10"
+            >
               <span>🔥 {loginStreak}</span>
               <span className="text-slate-600">|</span>
               <span>💎 {ritimPoints} RP</span>
-            </div>
+              <span className="ml-1 text-[10px] bg-amber-500/20 px-1.5 py-0.5 rounded text-amber-300">🛍️</span>
+            </button>
 
             <button
               onClick={() => setShowUpgradeModal(true)}
@@ -2352,7 +2453,6 @@ SADECE RAKAM YAZ (Örn: 4). Başka hiçbir kelime veya açıklama yazma.
                 </div>
               )}
 
-              {/* 3 GÜNLÜK HRV TÜKENMİŞLİK ERKEN UYARI KARTI */}
               <div className="p-4 bg-slate-950 border border-slate-800 rounded-xl space-y-2">
                 <div className="flex items-center justify-between gap-2">
                   <h4 className="text-xs font-bold uppercase tracking-wider flex items-center gap-2 text-amber-400">
@@ -2421,7 +2521,6 @@ SADECE RAKAM YAZ (Örn: 4). Başka hiçbir kelime veya açıklama yazma.
                 </p>
               </div>
 
-              {/* PLUS: HRV & SAĞLIK PDF RAPORU */}
               <div className="p-4 bg-slate-950 border border-purple-500/30 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div>
                   <h4 className="text-xs font-bold text-purple-400 uppercase tracking-wider flex items-center gap-2">
@@ -3357,6 +3456,89 @@ SADECE RAKAM YAZ (Örn: 4). Başka hiçbir kelime veya açıklama yazma.
             >
               {isTr ? "Ödülü Al" : "Claim Reward"}
             </button>
+          </div>
+        </div>
+      )}
+
+      {showShopModal && (
+        <div className="fixed inset-0 bg-slate-950/85 backdrop-blur-md flex items-center justify-center p-4 z-50">
+          <div className="bg-slate-900 border border-amber-500/30 rounded-2xl max-w-xl w-full p-6 shadow-2xl space-y-5 relative max-h-[90vh] overflow-y-auto">
+            <button
+              type="button"
+              onClick={() => setShowShopModal(false)}
+              className="absolute top-4 right-4 text-slate-400 hover:text-white cursor-pointer"
+            >
+              ✕
+            </button>
+            <div className="flex items-center justify-between pr-6">
+              <div>
+                <h3 className="text-lg font-black text-white flex items-center gap-2">
+                  🛍️ {isTr ? "Avatar & Rozet Mağazası" : "Avatar & Badge Shop"}
+                </h3>
+                <p className="text-xs text-slate-400 mt-0.5">
+                  {isTr
+                    ? "Rutin tamamlayarak ve günlük giriş yaparak kazandığın RP puanlarını harca."
+                    : "Spend RP earned from daily logins and completed routines."}
+                </p>
+              </div>
+              <div className="px-3 py-1.5 bg-amber-500/15 border border-amber-500/40 rounded-xl text-xs font-black text-amber-400 shrink-0">
+                💎 {ritimPoints} RP
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {avatarShopItems.map((item) => {
+                const isOwned = ownedAvatars.includes(item.id);
+                const isEquipped = equippedAvatar === item.id;
+                const canAfford = ritimPoints >= item.price;
+
+                return (
+                  <div
+                    key={item.id}
+                    className={`p-4 rounded-xl border flex items-center justify-between gap-3 transition ${
+                      isEquipped
+                        ? "bg-slate-950 border-emerald-500/60"
+                        : "bg-slate-950 border-slate-800"
+                    }`}
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div
+                        className={`w-11 h-11 rounded-full bg-gradient-to-tr ${item.color} flex items-center justify-center text-xl shadow-md shrink-0`}
+                      >
+                        {item.icon}
+                      </div>
+                      <div className="min-w-0">
+                        <div className="text-xs font-bold text-white truncate">{item.name}</div>
+                        <div className="text-[11px] font-bold text-amber-400 mt-0.5">
+                          {isOwned ? (isTr ? "Sahipsin" : "Owned") : `💎 ${item.price} RP`}
+                        </div>
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      disabled={isEquipped || (!isOwned && !canAfford)}
+                      onClick={() => handleBuyOrEquipAvatar(item)}
+                      className={`px-3 py-1.5 rounded-lg text-[11px] font-bold transition shrink-0 cursor-pointer disabled:cursor-not-allowed ${
+                        isEquipped
+                          ? "bg-emerald-500/20 text-emerald-400 border border-emerald-500/40"
+                          : isOwned
+                          ? "bg-cyan-500 hover:bg-cyan-400 text-slate-950"
+                          : canAfford
+                          ? "bg-amber-500 hover:bg-amber-400 text-slate-950"
+                          : "bg-slate-800 text-slate-500"
+                      }`}
+                    >
+                      {isEquipped
+                        ? isTr ? "Kuşanıldı" : "Equipped"
+                        : isOwned
+                        ? isTr ? "Kuşan" : "Equip"
+                        : isTr ? "Satın Al" : "Buy"}
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
           </div>
         </div>
       )}
