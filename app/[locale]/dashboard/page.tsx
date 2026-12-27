@@ -93,19 +93,60 @@ export default function DashboardPage() {
   const [currentDateTime, setCurrentDateTime] = useState<string>("");
   const [selectedDay, setSelectedDay] = useState<string>("Pzt");
 
+  const [userName, setUserName] = useState<string>("Kullanıcı");
+  const [userEmail, setUserEmail] = useState<string>("");
+  const [userPlan, setUserPlan] = useState<string>("free");
+  const [userGoal, setUserGoal] = useState<string>("");
+  const [userAvatar, setUserAvatar] = useState<string>(""); 
+  const [loading, setLoading] = useState<boolean>(true);
+  const [updateMsg, setUpdateMsg] = useState<string>("");
+  const [isAnnual, setIsAnnual] = useState<boolean>(false);
+
+  const [isNavOpen, setIsNavOpen] = useState<boolean>(false);
+
+  const [healthSync, setHealthSync] = useState<boolean>(true);
+  const [autoFocusSync, setAutoFocusSync] = useState<boolean>(true);
+  const [aiVoiceBriefing, setAiVoiceBriefing] = useState<boolean>(true);
+  const [sleepTarget, setSleepTarget] = useState<string>("8.0 Hours");
+  const [caffeineBuffer, setCaffeineBuffer] = useState<string>("8.0 Hours before sleep");
+  const [timezone, setTimezone] = useState<string>("Europe/Istanbul");
+  const [wearableDevice, setWearableDevice] = useState<string>("No wearable");
+  const [settingsSaved, setSettingsSaved] = useState<boolean>(false);
+  const [openSettingPanel, setOpenSettingPanel] = useState<"notifications" | "privacy" | "support" | null>(null);
+  const [isCircadianOpen, setIsCircadianOpen] = useState<boolean>(false);
+  const [showUpgradeModal, setShowUpgradeModal] = useState<boolean>(false);
+  const [showDowngradeModal, setShowDowngradeModal] = useState<boolean>(false);
+  const [downgradeReason, setDowngradeReason] = useState<string>("");
+  const [downgradeNote, setDowngradeNote] = useState<string>("");
+  const [activeTab, setActiveTab] = useState<"overview" | "habits" | "analytics" | "group" | "settings">("overview");
+
   useEffect(() => {
     const updateTime = () => {
       const now = new Date();
-      const formatted = now.toLocaleDateString(isTr ? "tr-TR" : "en-US", {
-        weekday: "short",
-        day: "numeric",
-        month: "short",
-        year: "numeric",
-        hour: "2-digit",
-        minute: "2-digit",
-        second: "2-digit",
-      });
-      setCurrentDateTime(formatted);
+      try {
+        const formatted = now.toLocaleDateString(isTr ? "tr-TR" : "en-US", {
+          weekday: "short",
+          day: "numeric",
+          month: "short",
+          year: "numeric",
+          hour: "2-digit",
+          minute: "2-digit",
+          second: "2-digit",
+          timeZone: timezone,
+        });
+        setCurrentDateTime(formatted);
+      } catch {
+        const formatted = now.toLocaleDateString(isTr ? "tr-TR" : "en-US", {
+          weekday: "short",
+          day: "numeric",
+          month: "short",
+          year: "numeric",
+          hour: "2-digit",
+          minute: "2-digit",
+          second: "2-digit",
+        });
+        setCurrentDateTime(formatted);
+      }
     };
 
     updateTime();
@@ -119,16 +160,7 @@ export default function DashboardPage() {
     }
 
     return () => clearInterval(interval);
-  }, [isTr]);
-
-  const [userName, setUserName] = useState<string>("Kullanıcı");
-  const [userEmail, setUserEmail] = useState<string>("");
-  const [userPlan, setUserPlan] = useState<string>("free");
-  const [userGoal, setUserGoal] = useState<string>("");
-  const [userAvatar, setUserAvatar] = useState<string>(""); 
-  const [loading, setLoading] = useState<boolean>(true);
-  const [updateMsg, setUpdateMsg] = useState<string>("");
-  const [isAnnual, setIsAnnual] = useState<boolean>(false);
+  }, [isTr, timezone]);
 
   // Paddle.js v2 script yükleyici
   useEffect(() => {
@@ -170,24 +202,6 @@ export default function DashboardPage() {
     };
     document.head.appendChild(script);
   }, [isTr]);
-
-  const [isNavOpen, setIsNavOpen] = useState<boolean>(false);
-
-  const [healthSync, setHealthSync] = useState<boolean>(true);
-  const [autoFocusSync, setAutoFocusSync] = useState<boolean>(true);
-  const [aiVoiceBriefing, setAiVoiceBriefing] = useState<boolean>(true);
-  const [sleepTarget, setSleepTarget] = useState<string>("8.0 Hours");
-  const [caffeineBuffer, setCaffeineBuffer] = useState<string>("8.0 Hours before sleep");
-  const [timezone, setTimezone] = useState<string>("Europe/Istanbul");
-  const [wearableDevice, setWearableDevice] = useState<string>("No wearable");
-  const [settingsSaved, setSettingsSaved] = useState<boolean>(false);
-  const [openSettingPanel, setOpenSettingPanel] = useState<"notifications" | "privacy" | "support" | null>(null);
-  const [isCircadianOpen, setIsCircadianOpen] = useState<boolean>(false);
-  const [showUpgradeModal, setShowUpgradeModal] = useState<boolean>(false);
-  const [showDowngradeModal, setShowDowngradeModal] = useState<boolean>(false);
-  const [downgradeReason, setDowngradeReason] = useState<string>("");
-  const [downgradeNote, setDowngradeNote] = useState<string>("");
-  const [activeTab, setActiveTab] = useState<"overview" | "habits" | "analytics" | "group" | "settings">("overview");
 
   const [aiEvaluatedFocus, setAiEvaluatedFocus] = useState<number | null>(null);
   const [isAiEvaluating, setIsAiEvaluating] = useState<boolean>(false);
@@ -551,6 +565,31 @@ export default function DashboardPage() {
   };
 
   const burnoutStatus = getBurnoutStatus();
+
+  // Madde 8: Sirkadyen Ritim Hesaplamaları & Sesli Özet
+  const sleepHoursNum = parseFloat(sleepTarget) || 8;
+  const caffeineHoursNum = parseFloat(caffeineBuffer) || 8;
+  const wakeHour = 7; // Varsayılan uyanış 07:00
+  const bedTimeMin = ((wakeHour * 60 - sleepHoursNum * 60) % 1440 + 1440) % 1440;
+  const caffeineCutoffMin = ((bedTimeMin - caffeineHoursNum * 60) % 1440 + 1440) % 1440;
+  const recommendedBedTime = formatTimeMinutes(bedTimeMin);
+  const recommendedCaffeineCutoff = formatTimeMinutes(caffeineCutoffMin);
+
+  const handleSpeakBriefing = () => {
+    if (typeof window === "undefined" || !("speechSynthesis" in window)) {
+      alert(isTr ? "Cihazınız sesli okumayı desteklemiyor." : "Speech synthesis is not supported.");
+      return;
+    }
+    window.speechSynthesis.cancel();
+    const count = currentDayHabits.length;
+    const completed = currentDayHabits.filter((h) => h.completed).length;
+    const text = isTr
+      ? `Günaydın ${userName}. Bugün ${selectedDay} günü için ${count} rutinin var, ${completed} tanesi tamamlandı. Hedef uyku sürene göre önerilen uyku saatin ${recommendedBedTime}, kafein kesme saatin ${recommendedCaffeineCutoff}.`
+      : `Good morning ${userName}. For ${selectedDay}, you have ${count} routines, ${completed} completed. Your target bedtime is ${recommendedBedTime} and caffeine cutoff is ${recommendedCaffeineCutoff}.`;
+    const utter = new SpeechSynthesisUtterance(text);
+    utter.lang = isTr ? "tr-TR" : "en-US";
+    window.speechSynthesis.speak(utter);
+  };
 
   // HRV & Sağlık PDF Raporu İndir (Plus)
   const handleExportHrvPdf = async () => {
@@ -1333,7 +1372,7 @@ SADECE RAKAM YAZ (Örn: 4). Başka hiçbir kelime veya açıklama yazma.
   };
 
   const findAvailableSlot = (durationMin: number, isSleep: boolean) => {
-    let startMin = isSleep ? 22.5 * 60 : 9 * 60;
+    let startMin = isSleep ? bedTimeMin : 9 * 60;
 
     while (checkTimeOverlap(startMin, startMin + durationMin, currentDayHabits) && startMin < 36 * 60) {
       startMin += 30;
@@ -1413,7 +1452,7 @@ SADECE RAKAM YAZ (Örn: 4). Başka hiçbir kelime veya açıklama yazma.
       console.error("❌ [Akeon AI Debug] AI Akıllı Analiz hatası:", err);
     } finally {
       if (!finalTimeSlot) {
-        const durationMinutes = detectedDuration || (isSleepTask ? 480 : 60);
+        const durationMinutes = detectedDuration || (isSleepTask ? Math.round(sleepHoursNum * 60) : 60);
         finalTimeSlot = findAvailableSlot(durationMinutes, isSleepTask);
       }
 
@@ -1624,6 +1663,28 @@ SADECE RAKAM YAZ (Örn: 4). Başka hiçbir kelime veya açıklama yazma.
                 <div className="w-12 h-12 rounded-xl bg-cyan-500/10 border border-cyan-500/30 flex items-center justify-center text-2xl">
                   🎯
                 </div>
+              </div>
+            )}
+
+            {aiVoiceBriefing && (
+              <div className="p-4 bg-slate-900/80 border border-indigo-500/30 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="text-xs text-slate-300 space-y-0.5">
+                  <div className="font-bold text-indigo-300">
+                    🌙 {isTr ? "Sirkadyen Ritim Özeti" : "Circadian Rhythm Summary"}
+                  </div>
+                  <p className="text-[11px] text-slate-400">
+                    {isTr
+                      ? `Önerilen Uyku: ${recommendedBedTime} • Kafein Kesme: ${recommendedCaffeineCutoff} (${timezone})`
+                      : `Target Bedtime: ${recommendedBedTime} • Caffeine Cutoff: ${recommendedCaffeineCutoff} (${timezone})`}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleSpeakBriefing}
+                  className="px-4 py-2 bg-indigo-500/20 hover:bg-indigo-500/30 border border-indigo-500/40 text-indigo-200 font-bold text-xs rounded-xl transition cursor-pointer shrink-0"
+                >
+                  🔊 {isTr ? "Sabah Özetini Dinle" : "Play Briefing"}
+                </button>
               </div>
             )}
             
@@ -2715,8 +2776,8 @@ SADECE RAKAM YAZ (Örn: 4). Başka hiçbir kelime veya açıklama yazma.
 
                   <div className="p-3 bg-indigo-950/40 border border-indigo-500/20 rounded-xl text-[11px] text-indigo-200">
                     ☕ {isTr
-                      ? `Aktif Özet: ${sleepTarget.replace("Hours", "saat")} uyku hedefi için kafeini uykudan ${caffeineBuffer.split(" ")[0]} saat önce kesmen önerilir.`
-                      : `Active Summary: Cut caffeine ${caffeineBuffer.split(" ")[0]}h before bedtime to hit your ${sleepTarget} goal.`}
+                      ? `Aktif Özet: ${sleepTarget.replace("Hours", "saat")} uyku hedefi için önerilen uyku saatin ${recommendedBedTime}, kafeini kesmen gereken saat ${recommendedCaffeineCutoff}.`
+                      : `Active Summary: For your ${sleepTarget} goal, recommended bedtime is ${recommendedBedTime} and caffeine cutoff is ${recommendedCaffeineCutoff}.`}
                   </div>
 
                   <div>
