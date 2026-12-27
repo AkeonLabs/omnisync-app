@@ -411,6 +411,36 @@ export default function DashboardPage() {
       document.removeEventListener("visibilitychange", handleVisibility);
     };
   }, []);
+  
+  // Madde 7: Otomatik Odak Modu Senkronizasyonu
+  const [isAutoFocusActive, setIsAutoFocusActive] = useState(false);
+
+  useEffect(() => {
+    if (!autoFocusSync) {
+      setIsAutoFocusActive(false);
+      return;
+    }
+
+    const checkActiveRoutine = () => {
+      const now = new Date();
+      const currentMinutes = now.getHours() * 60 + now.getMinutes();
+
+      // Kullanıcının bugünkü rutinlerini kontrol et
+      const todayHabits = habits.filter((h: any) => !h.completed && h.time);
+      const activeHabit = todayHabits.find((h: any) => {
+        const [hourStr, minStr] = String(h.time).split(":");
+        const habitMinutes = Number(hourStr) * 60 + Number(minStr || 0);
+        // Rutin saatinden başlayıp sonraki 45 dakika boyunca Odak Modu aktif olsun
+        return currentMinutes >= habitMinutes && currentMinutes <= habitMinutes + 45;
+      });
+
+      setIsAutoFocusActive(Boolean(activeHabit));
+    };
+
+    checkActiveRoutine();
+    const interval = setInterval(checkActiveRoutine, 60000); // Her dakika kontrol et
+    return () => clearInterval(interval);
+  }, [autoFocusSync, habits]);
 
 
   const [realtimeAiTip, setRealtimeAiTip] = useState<string>("");
