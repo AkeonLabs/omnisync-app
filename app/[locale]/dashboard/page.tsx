@@ -263,7 +263,7 @@ export default function DashboardPage() {
     });
   }, [btConnected, btLiveBpm, btLiveHrv, isTr]);
 
-    const handleConnectBluetooth = async () => {
+  const handleConnectBluetooth = async () => {
     setBtError("");
     setBtConnecting(true);
 
@@ -325,7 +325,6 @@ export default function DashboardPage() {
     }
   };
 
-
   const handleDisconnectBluetooth = () => {
     try {
       if (btDeviceRef?.gatt?.connected) {
@@ -340,7 +339,8 @@ export default function DashboardPage() {
     setBtDeviceName("");
     setBtDeviceRef(null);
   };
-    // Android (Capacitor) Otomatik Health Connect Senkronizasyonu
+
+  // Android (Capacitor) Otomatik Health Connect Senkronizasyonu
   useEffect(() => {
     let isMounted = true;
 
@@ -411,37 +411,6 @@ export default function DashboardPage() {
       document.removeEventListener("visibilitychange", handleVisibility);
     };
   }, []);
-  
-  // Madde 7: Otomatik Odak Modu Senkronizasyonu
-  const [isAutoFocusActive, setIsAutoFocusActive] = useState(false);
-
-  useEffect(() => {
-    if (!autoFocusSync) {
-      setIsAutoFocusActive(false);
-      return;
-    }
-
-    const checkActiveRoutine = () => {
-      const now = new Date();
-      const currentMinutes = now.getHours() * 60 + now.getMinutes();
-
-      // Kullanıcının bugünkü rutinlerini kontrol et
-      const todayHabits = habits.filter((h: any) => !h.completed && h.time);
-      const activeHabit = todayHabits.find((h: any) => {
-        const [hourStr, minStr] = String(h.time).split(":");
-        const habitMinutes = Number(hourStr) * 60 + Number(minStr || 0);
-        // Rutin saatinden başlayıp sonraki 45 dakika boyunca Odak Modu aktif olsun
-        return currentMinutes >= habitMinutes && currentMinutes <= habitMinutes + 45;
-      });
-
-      setIsAutoFocusActive(Boolean(activeHabit));
-    };
-
-    checkActiveRoutine();
-    const interval = setInterval(checkActiveRoutine, 60000); // Her dakika kontrol et
-    return () => clearInterval(interval);
-  }, [autoFocusSync, habits]);
-
 
   const [realtimeAiTip, setRealtimeAiTip] = useState<string>("");
   const [isTipLoading, setIsTipLoading] = useState<boolean>(false);
@@ -516,6 +485,42 @@ export default function DashboardPage() {
   const [aiScheduling, setAiScheduling] = useState<boolean>(false);
 
   const currentDayHabits = habits.filter((h) => h.day === selectedDay);
+
+  // Madde 7: Otomatik Odak Modu Senkronizasyonu (Düzeltilmiş)
+  const [isAutoFocusActive, setIsAutoFocusActive] = useState(false);
+
+  useEffect(() => {
+    if (!autoFocusSync) {
+      setIsAutoFocusActive(false);
+      return;
+    }
+
+    const checkActiveRoutine = () => {
+      const now = new Date();
+      const dayMap = [6, 0, 1, 2, 3, 4, 5];
+      const todayId = daysOfWeek[dayMap[now.getDay()]]?.id;
+      const currentMinutes = now.getHours() * 60 + now.getMinutes();
+
+      const activeHabit = habits.find((h: any) => {
+        if (h.completed || h.day !== todayId || !h.suggestedTime) return false;
+        const formatted = String(h.suggestedTime).replace(/\./g, ":");
+        const match = formatted.match(/(\d{2}:\d{2})\s*-\s*(\d{2}:\d{2})/);
+        if (!match) return false;
+
+        let startMin = parseMin(match[1]);
+        let endMin = parseMin(match[2]);
+        if (startMin >= endMin) endMin += 1440;
+
+        return currentMinutes >= startMin && currentMinutes <= endMin;
+      });
+
+      setIsAutoFocusActive(Boolean(activeHabit));
+    };
+
+    checkActiveRoutine();
+    const interval = setInterval(checkActiveRoutine, 60000);
+    return () => clearInterval(interval);
+  }, [autoFocusSync, habits]);
 
   // 3 Günlük HRV Tükenmişlik Erken Uyarı Analizi (Pro / Plus)
   const getBurnoutStatus = () => {
@@ -710,7 +715,7 @@ export default function DashboardPage() {
       const summaryLines = doc.splitTextToSize(safeText(dynamicSummary), 180);
       doc.text(summaryLines, 14, y);
 
-            const filePrefix = isTr ? "Akeon-HRV-Raporu" : "Akeon-HRV-Report";
+      const filePrefix = isTr ? "Akeon-HRV-Raporu" : "Akeon-HRV-Report";
       const fileName = `${filePrefix}-${new Date().toISOString().slice(0, 10)}.pdf`;
 
       const { Capacitor } = await import("@capacitor/core");
@@ -995,7 +1000,7 @@ SADECE RAKAM YAZ (Örn: 4). Başka hiçbir kelime veya açıklama yazma.
     }
   };
 
-    useEffect(() => {
+  useEffect(() => {
     if (activeTab !== "group" || userPlan !== "plus") return;
 
     fetchUserRoom();
@@ -1009,7 +1014,6 @@ SADECE RAKAM YAZ (Örn: 4). Başka hiçbir kelime veya açıklama yazma.
 
     return () => clearInterval(interval);
   }, [activeTab, userPlan]);
-
 
   const handleCreateRoom = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -1588,6 +1592,24 @@ SADECE RAKAM YAZ (Örn: 4). Başka hiçbir kelime veya açıklama yazma.
             )}
           </button>
         </header>
+
+        {isAutoFocusActive && (
+          <div className="px-4 py-3 rounded-xl bg-indigo-500/15 border border-indigo-500/30 flex items-center justify-between gap-3 text-xs text-indigo-200 shadow-lg">
+            <span className="font-semibold">
+              🎯{" "}
+              {isTr
+                ? "Otomatik Odak Modu Aktif — Şu anki rutininize odaklanın."
+                : "Auto Focus Mode Active — Stay focused on your current routine."}
+            </span>
+            <button
+              type="button"
+              onClick={() => setIsAutoFocusActive(false)}
+              className="text-indigo-300 hover:text-white underline shrink-0 cursor-pointer"
+            >
+              {isTr ? "Kapat" : "Dismiss"}
+            </button>
+          </div>
+        )}
 
         {activeTab === "overview" && (
           <div className="space-y-6">
@@ -2393,7 +2415,6 @@ SADECE RAKAM YAZ (Örn: 4). Başka hiçbir kelime veya açıklama yazma.
                         </p>
                       </div>
                       <div className="flex items-center gap-2">
-            
                         <button
                           type="button"
                           onClick={handleLeaveRoom}
@@ -3181,4 +3202,3 @@ SADECE RAKAM YAZ (Örn: 4). Başka hiçbir kelime veya açıklama yazma.
     </div>
   );
 }
-
