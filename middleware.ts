@@ -3,7 +3,8 @@ import createMiddleware from 'next-intl/middleware';
 export default createMiddleware({
   locales: ['tr', 'en'],
   defaultLocale: 'en',
-  localePrefix: 'as-needed'
+  localePrefix: 'as-needed',
+  localeDetection: false, // Tarayıcı diline göre /tr veya /en yönlendirmesini kapatır
 });
 
 export const config = {
