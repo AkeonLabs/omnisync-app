@@ -5,6 +5,16 @@ import SocialParty from "@/components/SocialParty";
 import { useState, useEffect } from "react";
 import { supabase } from "@/lib/supabase";
 import { useRouter, useParams } from "next/navigation";
+import {
+  Heart,
+  ShoppingBag,
+  Shield,
+  Swords,
+  Rocket,
+  Flame,
+  Sparkles,
+  Crown,
+} from "lucide-react";
 
 export default function DashboardPage() {
   const router = useRouter();
@@ -16,7 +26,7 @@ export default function DashboardPage() {
     overview: isTr ? "Genel Bakış" : "Overview",
     habits: isTr ? "Alışkanlıklar & AI Planlama" : "Habits & AI Schedule",
     analytics: isTr ? "Biyometri & HRV Analizi" : "Biometrics & HRV",
-    group: isTr ? "Social Party (10 Kişi)" : "Social Party (10 People)",
+    group: isTr ? "Sosyal Grup (10 Kişi)" : "Social Party (10 People)",
     settings: isTr ? "Ayarlar & Tercihler" : "Settings & Preferences",
     welcome: isTr ? "Hoş geldin" : "Welcome",
     subTitle: isTr ? "bugün ritmini koruma zamanı." : "time to keep your rhythm today.",
@@ -75,7 +85,7 @@ export default function DashboardPage() {
     proF6: isTr ? "Çoklu cihaz eşitleme (2+ cihaz)" : "Multi-device sync (2+ devices)",
     plusF1: isTr ? "25 etkinliğe kadar / sınırsız güç görevleri" : "Up to 25 events / unlimited power tasks",
     plusF2: isTr ? "Bio-Sync Partner Eşleşmesi" : "Bio-Sync Partner Matching",
-    plusF3: isTr ? "Social Party Odak Odaları & Canlı Rutin Eşitleme" : "Social Party Focus Rooms & Live Routine Sync",
+    plusF3: isTr ? "Sosyal Grup Odak Odaları & Canlı Rutin Eşitleme" : "Social Party Focus Rooms & Live Routine Sync",
     plusF4: isTr ? "Öncelikli Sesli AI Danışmanı" : "Priority Voice Chat AI Consultant",
     plusF5: isTr ? "Dışa aktarılabilir HRV & Sağlık PDF Raporları" : "Exportable HRV & Health PDF Reports",
   };
@@ -127,14 +137,14 @@ export default function DashboardPage() {
   const [dailyRewardAmount, setDailyRewardAmount] = useState<number>(20);
   const [showDailyModal, setShowDailyModal] = useState<boolean>(false);
 
-  // [FIX 4] Madde 14 & 15: Avatar Mağazası (Gradyan Çerçeve + Rozet Mührü)
+  // [FIX 4] Madde 14 & 15: Avatar Mağazası (Özel Vektör İkon + Gradyan Çerçeve + Rozet Mührü)
   const avatarShopItems = [
-    { id: "cyber_wolf", name: isTr ? "Siber Kurt" : "Cyber Wolf", icon: "🐺", price: 50, color: "from-cyan-500 to-blue-600", ring: "ring-cyan-400 shadow-cyan-500/40", badgeBg: "bg-cyan-500" },
-    { id: "focus_samurai", name: isTr ? "Odak Samurayı" : "Focus Samurai", icon: "🥷", price: 100, color: "from-indigo-500 to-purple-600", ring: "ring-purple-400 shadow-purple-500/40", badgeBg: "bg-purple-600" },
-    { id: "cosmic_astro", name: isTr ? "Kozmik Astronot" : "Cosmic Astronaut", icon: "🧑‍🚀", price: 150, color: "from-emerald-500 to-teal-600", ring: "ring-emerald-400 shadow-emerald-500/40", badgeBg: "bg-emerald-500" },
-    { id: "golden_phoenix", name: isTr ? "Altın Anka" : "Golden Phoenix", icon: "🔥", price: 250, color: "from-amber-400 to-orange-600", ring: "ring-amber-400 shadow-amber-500/50", badgeBg: "bg-amber-500" },
-    { id: "zen_dragon", name: isTr ? "Zen Ejderhası" : "Zen Dragon", icon: "🐉", price: 400, color: "from-rose-500 to-purple-700", ring: "ring-rose-400 shadow-rose-500/50", badgeBg: "bg-rose-500" },
-    { id: "omni_crown", name: isTr ? "Akeon Tacı" : "Akeon Crown", icon: "👑", price: 600, color: "from-yellow-400 to-amber-600", ring: "ring-yellow-300 shadow-yellow-400/60", badgeBg: "bg-yellow-400" },
+    { id: "cyber_wolf", name: isTr ? "Siber Kurt" : "Cyber Wolf", Icon: Shield, price: 50, color: "from-cyan-500 to-blue-600", ring: "ring-cyan-400 shadow-cyan-500/40", badgeBg: "bg-cyan-500" },
+    { id: "focus_samurai", name: isTr ? "Odak Samurayı" : "Focus Samurai", Icon: Swords, price: 100, color: "from-indigo-500 to-purple-600", ring: "ring-purple-400 shadow-purple-500/40", badgeBg: "bg-purple-600" },
+    { id: "cosmic_astro", name: isTr ? "Kozmik Astronot" : "Cosmic Astronaut", Icon: Rocket, price: 150, color: "from-emerald-500 to-teal-600", ring: "ring-emerald-400 shadow-emerald-500/40", badgeBg: "bg-emerald-500" },
+    { id: "golden_phoenix", name: isTr ? "Altın Anka" : "Golden Phoenix", Icon: Flame, price: 250, color: "from-amber-400 to-orange-600", ring: "ring-amber-400 shadow-amber-500/50", badgeBg: "bg-amber-500" },
+    { id: "zen_dragon", name: isTr ? "Zen Ejderhası" : "Zen Dragon", Icon: Sparkles, price: 400, color: "from-rose-500 to-purple-700", ring: "ring-rose-400 shadow-rose-500/50", badgeBg: "bg-rose-500" },
+    { id: "omni_crown", name: isTr ? "Akeon Tacı" : "Akeon Crown", Icon: Crown, price: 600, color: "from-yellow-400 to-amber-600", ring: "ring-yellow-300 shadow-yellow-400/60", badgeBg: "bg-yellow-400" },
   ];
 
   const [ownedAvatars, setOwnedAvatars] = useState<string[]>([]);
@@ -1384,8 +1394,8 @@ SADECE RAKAM YAZ (Örn: 4). Başka hiçbir kelime veya açıklama yazma.
       });
       setUpdateMsg(
         isTr
-          ? `🎁 +${reward} Ritim Puanı kazanıldı! (${nextStreak} günlük seri)`
-          : `🎁 +${reward} Rhythm Points claimed! (${nextStreak}-day streak)`
+          ? `+${reward} Ritim Puanı kazanıldı! (${nextStreak} günlük seri)`
+          : `+${reward} Rhythm Points claimed! (${nextStreak}-day streak)`
       );
       setTimeout(() => setUpdateMsg(""), 4000);
     } catch (err) {
@@ -1401,7 +1411,7 @@ SADECE RAKAM YAZ (Örn: 4). Başka hiçbir kelime veya açıklama yazma.
         localStorage.setItem("omni_equipped_avatar", item.id);
       }
       await supabase.auth.updateUser({ data: { equipped_avatar: item.id } });
-      setUpdateMsg(isTr ? `✨ ${item.name} kuşanıldı!` : `✨ ${item.name} equipped!`);
+      setUpdateMsg(isTr ? `${item.name} kuşanıldı!` : `${item.name} equipped!`);
       setTimeout(() => setUpdateMsg(""), 3000);
       return;
     }
@@ -1433,7 +1443,7 @@ SADECE RAKAM YAZ (Örn: 4). Başka hiçbir kelime veya açıklama yazma.
         },
       });
       setUpdateMsg(
-        isTr ? `🛍️ ${item.name} satın alındı ve kuşanıldı!` : `🛍️ ${item.name} purchased and equipped!`
+        isTr ? `${item.name} satın alındı ve kuşanıldı!` : `${item.name} purchased and equipped!`
       );
       setTimeout(() => setUpdateMsg(""), 4000);
     } catch (err) {
@@ -1473,7 +1483,7 @@ SADECE RAKAM YAZ (Örn: 4). Başka hiçbir kelime veya açıklama yazma.
       });
       if (nextCompleted) {
         setUpdateMsg(
-          isTr ? `💎 +${earned} RP kazanıldı! (${target.title})` : `💎 +${earned} RP earned! (${target.title})`
+          isTr ? `+${earned} RP kazanıldı! (${target.title})` : `+${earned} RP earned! (${target.title})`
         );
         setTimeout(() => setUpdateMsg(""), 3000);
       }
@@ -1623,7 +1633,6 @@ SADECE RAKAM YAZ (Örn: 4). Başka hiçbir kelime veya açıklama yazma.
     } catch (err) {
       console.error("AI Akıllı Analiz hatası:", err);
     } finally {
-      // [FIX 3A] Başlıkta açıkça süre belirtilmişse (ör. "6 dakika") bitiş saatini o süreye göre düzelt
       if (finalTimeSlot && detectedDuration) {
         const match = finalTimeSlot.match(/(\d{2}:\d{2})\s*-\s*(\d{2}:\d{2})/);
         if (match) {
@@ -1632,7 +1641,6 @@ SADECE RAKAM YAZ (Örn: 4). Başka hiçbir kelime veya açıklama yazma.
         }
       }
 
-      // [FIX 3B] AI taskTip boş döndürdüyse göreve göre anlamlı bir fallback ipucu ekle
       if (!generatedTaskTip || !generatedTaskTip.trim()) {
         generatedTaskTip = isSleepTask
           ? isTr
@@ -1647,7 +1655,6 @@ SADECE RAKAM YAZ (Örn: 4). Başka hiçbir kelime veya açıklama yazma.
           : "Silence notifications before starting and focus solely on this task.";
       }
 
-      // AI'ın döndürdüğü saat mevcut bir rutinle çakışıyorsa otomatik boş saat bul
       if (finalTimeSlot) {
         const match = finalTimeSlot.match(/(\d{2}:\d{2})\s*-\s*(\d{2}:\d{2})/);
         if (match && checkTimeOverlap(parseMin(match[1]), parseMin(match[2]), currentDayHabits)) {
@@ -1752,7 +1759,6 @@ SADECE RAKAM YAZ (Örn: 4). Başka hiçbir kelime veya açıklama yazma.
 
         <div className="pt-6 border-t border-slate-800/80">
           <div className="flex items-center gap-3 mb-3">
-            {/* [FIX 4] Taklit Edilemeyen Çerçeve + Rozet Mührü */}
             <label className="relative cursor-pointer group" title="Profil Fotoğrafını Değiştir">
               <input type="file" accept="image/*" onChange={handleAvatarChange} className="hidden" />
               <div
@@ -1776,10 +1782,10 @@ SADECE RAKAM YAZ (Örn: 4). Başka hiçbir kelime veya açıklama yazma.
               </div>
               {activeShopAvatar ? (
                 <span
-                  className={`absolute -bottom-1 -right-1 w-5 h-5 rounded-full ${activeShopAvatar.badgeBg} border-2 border-slate-950 flex items-center justify-center text-[10px] shadow-md`}
+                  className={`absolute -bottom-1 -right-1 w-5 h-5 rounded-full ${activeShopAvatar.badgeBg} border-2 border-slate-950 flex items-center justify-center shadow-md`}
                   title={activeShopAvatar.name}
                 >
-                  {activeShopAvatar.icon}
+                  <activeShopAvatar.Icon className="w-3 h-3 text-white" />
                 </span>
               ) : (
                 <span className="absolute bottom-0 right-0 w-3.5 h-3.5 bg-cyan-400 border-2 border-slate-900 rounded-full text-[9px] flex items-center justify-center text-slate-950 font-bold">
@@ -1859,7 +1865,9 @@ SADECE RAKAM YAZ (Örn: 4). Başka hiçbir kelime veya açıklama yazma.
                 <span>🔥 {loginStreak}</span>
                 <span className="text-slate-600">|</span>
                 <span>💎 {ritimPoints} RP</span>
-                <span className="ml-1 text-[10px] bg-amber-500/20 px-1.5 py-0.5 rounded text-amber-300">🛍️</span>
+                <span className="ml-1 bg-amber-500/20 p-1 rounded text-amber-300 flex items-center justify-center">
+                  <ShoppingBag className="w-3.5 h-3.5" />
+                </span>
               </button>
 
               <button
@@ -1868,11 +1876,11 @@ SADECE RAKAM YAZ (Örn: 4). Başka hiçbir kelime veya açıklama yazma.
               >
                 {userPlan === "plus" ? (
                   <span className="px-4 py-2 bg-gradient-to-r from-purple-600 to-indigo-600 text-white font-bold text-xs rounded-xl shadow-lg shadow-purple-500/20 flex items-center gap-1.5 border border-purple-400/30">
-                    ✨ Plus Member
+                    <Sparkles className="w-3.5 h-3.5" /> {isTr ? "Plus Üye" : "Plus Member"}
                   </span>
                 ) : userPlan === "pro" ? (
                   <span className="px-4 py-2 bg-cyan-500/10 border border-cyan-500/40 text-cyan-400 font-bold text-xs rounded-xl shadow-lg shadow-cyan-500/10 flex items-center gap-1.5">
-                    ⚡ Pro Member
+                    ⚡ {isTr ? "Pro Üye" : "Pro Member"}
                   </span>
                 ) : (
                   <span className="px-4 py-2 bg-slate-800 border border-slate-700 text-slate-300 font-bold text-xs rounded-xl flex items-center gap-1 hover:border-slate-600">
@@ -1913,7 +1921,7 @@ SADECE RAKAM YAZ (Örn: 4). Başka hiçbir kelime veya açıklama yazma.
                 <div className="p-5 bg-gradient-to-r from-cyan-950/40 via-slate-900 to-slate-900 border border-cyan-500/30 rounded-2xl flex items-center justify-between shadow-xl">
                   <div>
                     <span className="text-[10px] text-cyan-400 uppercase font-black tracking-widest">
-                      {isTr ? "Onboarding Hedefiniz" : "Onboarding Goal"}
+                      {isTr ? "Ana Hedefiniz" : "Onboarding Goal"}
                     </span>
                     <p className="text-base font-bold text-slate-100 mt-1">"{userGoal}"</p>
                   </div>
@@ -1958,8 +1966,8 @@ SADECE RAKAM YAZ (Örn: 4). Başka hiçbir kelime veya açıklama yazma.
 
                 <div className="p-5 bg-slate-900/80 border border-slate-800/80 rounded-2xl shadow-lg relative overflow-hidden">
                   <div className="flex justify-between items-center text-slate-400 text-xs font-medium">
-                    <span>HRV Score (3-day)</span>
-                    <span>❤️</span>
+                    <span>{isTr ? "HRV Skoru (3 Günlük)" : "HRV Score (3-day)"}</span>
+                    <Heart className="w-4 h-4 text-rose-500" />
                   </div>
                   {!btConnected && wearableDevice === "No wearable" ? (
                     <div className="mt-2 flex items-center gap-2 text-slate-500 text-xs font-bold italic">
@@ -1968,7 +1976,7 @@ SADECE RAKAM YAZ (Örn: 4). Başka hiçbir kelime veya açıklama yazma.
                   ) : (
                     <div className="mt-2 flex items-baseline gap-2">
                       <span className="text-2xl font-black text-purple-400">
-                        {btConnected && btLiveBpm ? btLiveBpm : hrvScore} bpm
+                        {btConnected && btLiveHrv ? btLiveHrv : hrvScore} ms
                       </span>
                       {btConnected && (
                         <span className="text-[10px] font-bold text-emerald-400 bg-emerald-500/10 border border-emerald-500/30 px-2 py-0.5 rounded-full animate-pulse">
@@ -1977,9 +1985,9 @@ SADECE RAKAM YAZ (Örn: 4). Başka hiçbir kelime veya açıklama yazma.
                       )}
                     </div>
                   )}
-                  {btConnected && btLiveHrv && (
+                  {btConnected && btLiveBpm && (
                     <p className="text-[10px] text-slate-400 mt-1 font-mono">
-                      RR-Interval: {btLiveHrv} ms
+                      {isTr ? "Nabız:" : "Heart Rate:"} {btLiveBpm} bpm
                     </p>
                   )}
                 </div>
@@ -2101,7 +2109,7 @@ SADECE RAKAM YAZ (Örn: 4). Başka hiçbir kelime veya açıklama yazma.
                                 <span className="text-xs">💡</span>
                                 <div>
                                   <span className="text-[9px] font-bold text-indigo-400 uppercase tracking-wider block">
-                                    AI Task-Tip
+                                    {isTr ? "AI İpucu" : "AI Task-Tip"}
                                   </span>
                                   <p className="text-[11px] text-slate-300 mt-0.5 leading-snug">
                                     {habit.taskTip}
@@ -2195,7 +2203,7 @@ SADECE RAKAM YAZ (Örn: 4). Başka hiçbir kelime veya açıklama yazma.
                               <span className="text-sm">💡</span>
                               <div>
                                 <span className="text-[10px] font-bold text-indigo-400 uppercase tracking-wider block">
-                                  AI Task-Tip
+                                  {isTr ? "AI İpucu" : "AI Task-Tip"}
                                 </span>
                                 <p className="text-xs text-slate-300 mt-0.5 leading-relaxed">
                                   {habit.taskTip}
@@ -2211,7 +2219,7 @@ SADECE RAKAM YAZ (Örn: 4). Başka hiçbir kelime veya açıklama yazma.
 
                 <div className="space-y-6">
                   <div className="p-6 bg-slate-900/80 border border-slate-800/80 rounded-2xl shadow-lg">
-                    <h3 className="text-base font-bold text-white mb-2">YOUR MEMBERSHIP</h3>
+                    <h3 className="text-base font-bold text-white mb-2">{t.membershipHeader}</h3>
                     <p className="text-xs text-slate-400 mb-4 truncate">{userEmail}</p>
                     
                     <div className="p-4 bg-slate-950 border border-slate-800 rounded-xl text-xs space-y-2 mb-4">
@@ -2378,7 +2386,7 @@ SADECE RAKAM YAZ (Örn: 4). Başka hiçbir kelime veya açıklama yazma.
                             <button
                               type="button"
                               onClick={() => deleteHabit(habit.id)}
-                              className="px-3 py-1.5 bg-red-500/10 hover:bg-red-500/20 border border-red-500/30 text-red-400 font-bold rounded-lg text-xs transition cursor-pointer"
+                              className="px-3 py-1.5 bg-red-500/15 hover:bg-red-500/25 border border-red-500/40 text-red-300 font-bold rounded-lg text-xs transition cursor-pointer"
                             >
                               {isTr ? "Sil" : "Delete"}
                             </button>
@@ -2390,7 +2398,7 @@ SADECE RAKAM YAZ (Örn: 4). Başka hiçbir kelime veya açıklama yazma.
                             <span className="text-sm">💡</span>
                             <div>
                               <span className="text-[10px] font-bold text-indigo-400 uppercase tracking-wider block">
-                                AI Task-Tip
+                                {isTr ? "AI İpucu" : "AI Task-Tip"}
                               </span>
                               <p className="text-xs text-slate-300 mt-0.5 leading-relaxed">
                                 {habit.taskTip}
@@ -2868,7 +2876,6 @@ SADECE RAKAM YAZ (Örn: 4). Başka hiçbir kelime veya açıklama yazma.
                   </button>
                 </div>
 
-                {/* [FIX 1] Cihaz Kartı ("Cihaz Bağlı Değil" + kayıtlı cihaz adı çelişkisi çözüldü) */}
                 <div className="pt-4 border-t border-slate-800/80">
                   <div className="p-4 bg-slate-950 border border-slate-800 rounded-xl space-y-4">
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -3447,7 +3454,7 @@ SADECE RAKAM YAZ (Örn: 4). Başka hiçbir kelime veya açıklama yazma.
                   </div>
                   <ul className="text-[11px] text-slate-300 space-y-1 my-3">
                     <li>✓ {isTr ? "Günlük 25 Etkinlik" : "Up to 25 Daily Events"}</li>
-                    <li>✓ {isTr ? "Social Party Odaları" : "Social Party Rooms"}</li>
+                    <li>✓ {isTr ? "Sosyal Grup Odaları" : "Social Party Rooms"}</li>
                   </ul>
                 </div>
                 <button
@@ -3594,7 +3601,8 @@ SADECE RAKAM YAZ (Örn: 4). Başka hiçbir kelime veya açıklama yazma.
             <div className="flex items-center justify-between pr-6">
               <div>
                 <h3 className="text-lg font-black text-white flex items-center gap-2">
-                  🛍️ {isTr ? "Avatar & Rozet Mağazası" : "Avatar & Badge Shop"}
+                  <ShoppingBag className="w-5 h-5 text-amber-400" />
+                  {isTr ? "Avatar & Rozet Mağazası" : "Avatar & Badge Shop"}
                 </h3>
                 <p className="text-xs text-slate-400 mt-0.5">
                   {isTr
@@ -3624,12 +3632,12 @@ SADECE RAKAM YAZ (Örn: 4). Başka hiçbir kelime veya açıklama yazma.
                   >
                     <div className="flex items-center gap-3 min-w-0">
                       <div
-                        className={`w-11 h-11 rounded-full bg-gradient-to-tr ${item.color} flex items-center justify-center text-xl shadow-md shrink-0 ring-2 ${item.ring}`}
+                        className={`w-11 h-11 rounded-full bg-gradient-to-tr ${item.color} flex items-center justify-center shadow-md shrink-0 ring-2 ${item.ring}`}
                       >
-                        {item.icon}
+                        <item.Icon className="w-5 h-5 text-white" />
                       </div>
                       <div className="min-w-0">
-                        <div className="text-xs font-bold text-white truncate">{item.name}</div>
+                        <div className="text-xs font-bold text-white leading-tight">{item.name}</div>
                         <div className="text-[11px] font-bold text-amber-400 mt-0.5">
                           {isOwned ? (isTr ? "Sahipsin" : "Owned") : `💎 ${item.price} RP`}
                         </div>
