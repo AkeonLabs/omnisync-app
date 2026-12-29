@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import crypto from "crypto";
 
-// Supabase Admin Client (RLS'yi bypass edip user_metadata güncellemek için)
+// Supabase Admin Client (RLS'yi bypass edip profiles ve user_metadata güncellemek için)
 const supabaseAdmin = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
   process.env.SUPABASE_SERVICE_ROLE_KEY!
@@ -32,10 +32,11 @@ function verifyPaddleSignature(
     .update(signedPayload)
     .digest("hex");
 
-  return crypto.timingSafeEqual(
-    Buffer.from(h1),
-    Buffer.from(expectedSignature)
-  );
+  const sigBuf = Buffer.from(h1);
+  const expBuf = Buffer.from(expectedSignature);
+  if (sigBuf.length !== expBuf.length) return false;
+
+  return crypto.timingSafeEqual(sigBuf, expBuf);
 }
 
 export async function POST(req: Request) {
@@ -63,18 +64,54 @@ export async function POST(req: Request) {
       return NextResponse.json({ received: true, skipped: "No user_id" });
     }
 
+    // Event tipine göre abonelik ve müşteri ID'lerini yakala
+    const subscriptionId =
+      eventType.startsWith("subscription.")
+        ? data?.id ?? null
+        : data?.subscription_id ?? null;
+    const customerId = data?.customer_id ?? null;
+
+    // Mevcut kullanıcı metadata'sını koruyarak güncellemek için önce çek
+    const { data: userRes } = await supabaseAdmin.auth.admin.getUserById(userId);
+    const existingMeta = userRes?.user?.user_metadata || {};
+    const email = userRes?.user?.email || null;
+
     if (
       eventType === "transaction.completed" ||
       eventType === "subscription.created" ||
       eventType === "subscription.updated"
     ) {
       const targetPlan = planFromCustomData === "plus" ? "plus" : "pro";
+
+      await supabaseAdmin.from("profiles").upsert({
+        id: userId,
+        email,
+        plan: targetPlan,
+        ...(customerId ? { paddle_customer_id: customerId } : {}),
+        ...(subscriptionId ? { paddle_subscription_id: subscriptionId } : {}),
+        updated_at: new Date().toISOString(),
+      });
+
       await supabaseAdmin.auth.admin.updateUserById(userId, {
-        user_metadata: { plan: targetPlan },
+        user_metadata: {
+          ...existingMeta,
+          plan: targetPlan,
+        },
       });
     } else if (eventType === "subscription.canceled") {
+      await supabaseAdmin.from("profiles").upsert({
+        id: userId,
+        email,
+        plan: "free",
+        paddle_subscription_id: null,
+        updated_at: new Date().toISOString(),
+      });
+
       await supabaseAdmin.auth.admin.updateUserById(userId, {
-        user_metadata: { plan: "free" },
+        user_metadata: {
+          ...existingMeta,
+          plan: "free",
+        },
       });
     }
 
