@@ -81,15 +81,15 @@ export default function DashboardPage() {
     trialBtn: isTr ? "7 Günlük Ücretsiz Denemeyi Başlat" : "Start 7-Day Free Trial",
     getPlusBtn: isTr ? "Plus Üyeliği Al" : "Get Plus Membership",
     proF1: isTr ? "Günlük 10 adede kadar otomatik zamanlanmış etkinlik" : "Up to 10 auto-scheduled daily events",
-    proF2: isTr ? "Otomatik DND & Odak Modu Eşitleme (Saat/Telefon)" : "Auto DND & Focus Mode Sync (Watch/Phone)",
+    proF2: isTr ? "Otomatik Odak Modu Bildirimi (Uygulama İçi)" : "Auto Focus Mode Sync (In-App)",
     proF3: isTr ? "Günlük AI Sesli Sabah Özeti" : "Daily AI Voice Morning Briefing",
     proF4: isTr ? "Tükenmişlik Erken Uyarı Sistemi (3 günlük HRV)" : "Burnout Early Warning System (3-day HRV)",
-    proF5: isTr ? "Sınırsız Pro AI Danışmanı" : "Unlimited Pro AI Advisor",
+    proF5: isTr ? "Günlük AI Odak İpuçları & Görev Analizi" : "Daily AI Focus Tips & Task Analysis",
     proF6: isTr ? "Çoklu cihaz eşitleme (2+ cihaz)" : "Multi-device sync (2+ devices)",
     plusF1: isTr ? "Günlük 25 etkinliğe kadar / sınırsız güç görevleri" : "Up to 25 daily events / unlimited power tasks",
-    plusF2: isTr ? "Bio-Sync Partner Eşleşmesi" : "Bio-Sync Partner Matching",
+    plusF2: isTr ? "Bio-Sync Partner Eşleşmesi (Yakında)" : "Bio-Sync Partner Matching (Coming Soon)",
     plusF3: isTr ? "Sosyal Grup Odak Odaları & Canlı Rutin Eşitleme" : "Social Party Focus Rooms & Live Routine Sync",
-    plusF4: isTr ? "Öncelikli Sesli AI Danışmanı" : "Priority Voice Chat AI Consultant",
+    plusF4: isTr ? "Öncelikli Sesli AI Danışmanı (Yakında)" : "Priority Voice Chat AI Consultant (Coming Soon)",
     plusF5: isTr ? "Dışa aktarılabilir HRV & Sağlık PDF Raporları" : "Exportable HRV & Health PDF Reports",
   };
 
@@ -3237,9 +3237,9 @@ export default function DashboardPage() {
                       </div>
                       <ul className="text-xs text-slate-300 space-y-2.5">
                         <li className="flex items-start gap-2"><span className="text-purple-400">✓</span> {t.plusF1}</li>
-                        <li className="flex items-start gap-2"><span className="text-purple-400">✓</span> {t.plusF2}</li>
+                        <li className="flex items-start gap-2 opacity-60"><span className="text-purple-400">⏳</span> {t.plusF2}</li>
                         <li className="flex items-start gap-2"><span className="text-purple-400">✓</span> {t.plusF3}</li>
-                        <li className="flex items-start gap-2"><span className="text-purple-400">✓</span> {t.plusF4}</li>
+                        <li className="flex items-start gap-2 opacity-60"><span className="text-purple-400">⏳</span> {t.plusF4}</li>
                         <li className="flex items-start gap-2"><span className="text-purple-400">✓</span> {t.plusF5}</li>
                       </ul>
                     </div>
@@ -3498,16 +3498,39 @@ export default function DashboardPage() {
                 type="button"
                 disabled={!downgradeReason}
                 onClick={async () => {
-                  await supabase.auth.updateUser({
-                    data: {
-                      plan: "free",
-                      last_downgrade_reason: downgradeReason,
-                      last_downgrade_note: downgradeNote.trim(),
-                      last_downgrade_at: new Date().toISOString(),
-                    },
-                  });
-                  await handleChangePlan("free");
-                  setShowDowngradeModal(false);
+                  try {
+                    const { data: { session } } = await supabase.auth.getSession();
+                    const res = await fetch("/api/paddle/cancel", {
+                      method: "POST",
+                      headers: {
+                        "Content-Type": "application/json",
+                        Authorization: `Bearer ${session?.access_token || ""}`,
+                      },
+                      body: JSON.stringify({
+                        reason: downgradeReason,
+                        note: downgradeNote.trim(),
+                      }),
+                    });
+
+                    if (!res.ok) {
+                      alert(isTr ? "Abonelik iptal edilirken bir hata oluştu." : "Failed to cancel subscription.");
+                      return;
+                    }
+
+                    await supabase.auth.refreshSession();
+                    setUserPlan("free");
+                    localStorage.setItem("omni_user_plan", "free");
+                    setShowDowngradeModal(false);
+                    setShowUpgradeModal(false);
+                    setUpdateMsg(
+                      isTr
+                        ? "Aboneliğiniz iptal edildi ve planınız Basic olarak güncellendi."
+                        : "Your subscription has been canceled and updated to Basic."
+                    );
+                  } catch (err) {
+                    console.error(err);
+                    alert(isTr ? "Bağlantı hatası oluştu." : "A connection error occurred.");
+                  }
                 }}
                 className="flex-1 py-2.5 bg-red-500/15 hover:bg-red-500/25 border border-red-500/30 text-red-400 font-bold text-xs rounded-xl cursor-pointer transition disabled:opacity-40 disabled:cursor-not-allowed"
               >
