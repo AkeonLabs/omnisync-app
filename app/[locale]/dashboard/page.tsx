@@ -580,17 +580,39 @@ export default function DashboardPage() {
   const recommendedBedTime = formatTimeMinutes(bedTimeMin);
   const recommendedCaffeineCutoff = formatTimeMinutes(caffeineCutoffMin);
 
-  const handleSpeakBriefing = () => {
-    if (typeof window === "undefined" || !("speechSynthesis" in window)) {
-      alert(isTr ? "Cihazınız sesli okumayı desteklemiyor." : "Speech synthesis is not supported.");
-      return;
-    }
-    window.speechSynthesis.cancel();
+  // [FIX 2] Sesli Okuma / TTS (Android yerel TTS + Web Fallback)
+  const handleSpeakBriefing = async () => {
     const count = currentDayHabits.length;
     const completed = currentDayHabits.filter((h) => h.completed).length;
     const text = isTr
       ? `Günaydın ${userName}. Bugün ${selectedDay} günü için ${count} rutinin var, ${completed} tanesi tamamlandı. Hedef uyku sürene göre önerilen uyku saatin ${recommendedBedTime}, kafein kesme saatin ${recommendedCaffeineCutoff}.`
       : `Good morning ${userName}. For ${selectedDay}, you have ${count} routines, ${completed} completed. Your target bedtime is ${recommendedBedTime} and caffeine cutoff is ${recommendedCaffeineCutoff}.`;
+
+    try {
+      const { Capacitor } = await import("@capacitor/core");
+      if (Capacitor.isNativePlatform()) {
+        const { TextToSpeech } = await import("@capacitor-community/text-to-speech");
+        await TextToSpeech.speak({
+          text,
+          lang: isTr ? "tr-TR" : "en-US",
+          rate: 1.0,
+        });
+        return;
+      }
+    } catch (err) {
+      console.warn("Yerel TTS kullanılamadı, web TTS deneniyor:", err);
+    }
+
+    if (typeof window === "undefined" || !("speechSynthesis" in window)) {
+      alert(
+        isTr
+          ? "Bu tarayıcı sesli okumayı desteklemiyor. Android uygulamasını kullanabilirsiniz."
+          : "Speech synthesis is not supported in this browser. Try the Android app."
+      );
+      return;
+    }
+
+    window.speechSynthesis.cancel();
     const utter = new SpeechSynthesisUtterance(text);
     utter.lang = isTr ? "tr-TR" : "en-US";
     window.speechSynthesis.speak(utter);
@@ -1601,6 +1623,30 @@ SADECE RAKAM YAZ (Örn: 4). Başka hiçbir kelime veya açıklama yazma.
     } catch (err) {
       console.error("AI Akıllı Analiz hatası:", err);
     } finally {
+      // [FIX 3A] Başlıkta açıkça süre belirtilmişse (ör. "6 dakika") bitiş saatini o süreye göre düzelt
+      if (finalTimeSlot && detectedDuration) {
+        const match = finalTimeSlot.match(/(\d{2}:\d{2})\s*-\s*(\d{2}:\d{2})/);
+        if (match) {
+          const startMin = parseMin(match[1]);
+          finalTimeSlot = `${formatTimeMinutes(startMin)} - ${formatTimeMinutes(startMin + detectedDuration)}`;
+        }
+      }
+
+      // [FIX 3B] AI taskTip boş döndürdüyse göreve göre anlamlı bir fallback ipucu ekle
+      if (!generatedTaskTip || !generatedTaskTip.trim()) {
+        generatedTaskTip = isSleepTask
+          ? isTr
+            ? "Uykudan 1 saat önce ekran ışığını azaltıp odayı serin tutmak derin uyku kaliteni artırır."
+            : "Dim screens 1 hour before bed and keep the room cool for deeper sleep."
+          : isSportsTask
+          ? isTr
+            ? "İlk 5 dakikayı ısınmaya ayırıp egzersiz sonrası bol su tüketmeyi unutma."
+            : "Spend the first 5 minutes warming up and hydrate well afterward."
+          : isTr
+          ? "Başlamadan önce telefonunu sessize alıp sadece bu göreve odaklan."
+          : "Silence notifications before starting and focus solely on this task.";
+      }
+
       // AI'ın döndürdüğü saat mevcut bir rutinle çakışıyorsa otomatik boş saat bul
       if (finalTimeSlot) {
         const match = finalTimeSlot.match(/(\d{2}:\d{2})\s*-\s*(\d{2}:\d{2})/);
@@ -1736,7 +1782,6 @@ SADECE RAKAM YAZ (Örn: 4). Başka hiçbir kelime veya açıklama yazma.
       </aside>
 
       <main className="flex-1 overflow-y-auto">
-        {/* Mobilde sabit üst çubuk: kaydırma yaparken yazıların üstüne binmez */}
         <div className="md:hidden sticky top-0 z-30 flex items-center justify-between px-4 py-3 bg-slate-950/90 backdrop-blur-md border-b border-slate-800/80">
           <button
             type="button"
@@ -2803,6 +2848,7 @@ SADECE RAKAM YAZ (Örn: 4). Başka hiçbir kelime veya açıklama yazma.
                   </button>
                 </div>
 
+                {/* [FIX 1] Cihaz Kartı ("Cihaz Bağlı Değil" + kayıtlı cihaz adı çelişkisi çözüldü) */}
                 <div className="pt-4 border-t border-slate-800/80">
                   <div className="p-4 bg-slate-950 border border-slate-800 rounded-xl space-y-4">
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -2811,6 +2857,8 @@ SADECE RAKAM YAZ (Örn: 4). Başka hiçbir kelime veya açıklama yazma.
                           className={`w-10 h-10 rounded-xl flex items-center justify-center text-lg border shrink-0 ${
                             btConnected
                               ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-400"
+                              : wearableDevice && wearableDevice !== "No wearable"
+                              ? "bg-amber-500/10 border-amber-500/30 text-amber-400"
                               : "bg-slate-900 border-slate-800 text-slate-500"
                           }`}
                         >
@@ -2819,19 +2867,33 @@ SADECE RAKAM YAZ (Örn: 4). Başka hiçbir kelime veya açıklama yazma.
                         <div className="min-w-0 flex-1">
                           <div className="flex flex-wrap items-center gap-2">
                             <h4 className="text-xs font-bold text-white break-words">
-                              {btConnected ? btDeviceName : isTr ? "Cihaz Bağlı Değil" : "No Device Connected"}
+                              {btConnected
+                                ? btDeviceName
+                                : wearableDevice && wearableDevice !== "No wearable"
+                                ? wearableDevice
+                                : isTr
+                                ? "Cihaz Bağlı Değil"
+                                : "No Device Connected"}
                             </h4>
-                            {btConnected && (
+                            {btConnected ? (
                               <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 text-[10px] font-bold animate-pulse shrink-0">
                                 ● {isTr ? "Canlı" : "Live"}
                               </span>
-                            )}
+                            ) : wearableDevice && wearableDevice !== "No wearable" ? (
+                              <span className="px-2 py-0.5 rounded-full bg-amber-500/15 border border-amber-500/30 text-amber-400 text-[10px] font-bold shrink-0">
+                                {isTr ? "Kayıtlı" : "Paired"}
+                              </span>
+                            ) : null}
                           </div>
                           <p className="text-[11px] text-slate-400 mt-0.5 leading-relaxed">
                             {btConnected
                               ? `${isTr ? "Anlık Veri:" : "Live Data:"} ${btLiveBpm ? `${btLiveBpm} bpm` : "--"}${
                                   btLiveHrv ? ` • RR: ${btLiveHrv} ms` : ""
                                 }`
+                              : wearableDevice && wearableDevice !== "No wearable"
+                              ? isTr
+                                ? "Health Connect uyumlu. Canlı veriler Android uygulamasında otomatik senkronize edilir."
+                                : "Health Connect compatible. Live data syncs automatically on the Android app."
                               : isTr
                               ? "Saat, yüzük veya nabız bandı bağlandığında modeli ve Health Connect uyumluluğu burada otomatik görünür."
                               : "Device model and Health Connect compatibility appear automatically once paired."}
