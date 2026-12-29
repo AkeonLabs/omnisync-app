@@ -129,3 +129,93 @@ SADECE şu JSON formatında yanıt ver:
     return generateSimulatedPlan(promptText);
   }
 }
+
+export async function evaluateFocusLevelAction(
+  dayHabits: { title: string; level?: number; suggestedTime?: string }[]
+): Promise<number | null> {
+  if (!dayHabits || dayHabits.length < 4) return null;
+
+  const fallbackCalc = () => {
+    const totalLevel = dayHabits.reduce((acc, curr) => acc + (curr.level || 3), 0);
+    return Math.min(5, Math.max(1, Math.round(totalLevel / dayHabits.length)));
+  };
+
+  const apiKey = process.env.GEMINI_API_KEY || process.env.NEXT_PUBLIC_GEMINI_API_KEY;
+  if (!apiKey) return fallbackCalc();
+
+  try {
+    const ai = new GoogleGenAI({ apiKey });
+    const habitDescriptions = dayHabits
+      .map((h) => `${h.title} (Beyin Yükü: ${h.level || 3}/5, Saat: ${h.suggestedTime || '-'})`)
+      .join(', ');
+
+    const prompt = `
+Sen Akeon uygulamasının nöro-bilişsel AI analizörüsün.
+Kullanıcının bugünkü görev listesi ve yoğunluğu: [${habitDescriptions}].
+Günün görev çeşitliliğini, ders/iş yükünü, dinlenme aralıklarını ve zorluk derecelerini dikkate alarak kullanıcının bugünkü "Zihinsel Odak Seviyesini" (1 ile 5 arasında tam sayı) belirle.
+SADECE RAKAM YAZ (Örn: 4). Başka hiçbir kelime veya açıklama yazma.
+    `;
+
+    const response = await ai.models.generateContent({
+      model: 'gemini-3.5-flash-lite',
+      contents: prompt,
+    });
+
+    const parsed = parseInt(response.text?.trim() || '', 10);
+    if (!isNaN(parsed) && parsed >= 1 && parsed <= 5) {
+      return parsed;
+    }
+    return fallbackCalc();
+  } catch (err) {
+    console.error('❌ [Gemini] evaluateFocusLevelAction hatası:', err);
+    return fallbackCalc();
+  }
+}
+
+export async function generateRealtimeTipAction(level: number | null, isTr: boolean): Promise<string> {
+  if (!level) return '';
+
+  const fallbackTips: Record<number, string> = {
+    1: isTr
+      ? 'Anlık Analiz: Zihinsel enerjin bugün düşük seviyede. Hafif yürüyüş ve kitap okuma gibi düşük beyin yükü gerektiren rutinlere odaklan.'
+      : 'AI Tip: Mental energy is low today. Focus on light activities like 15-minute walks or light reading.',
+    2: isTr
+      ? 'Anlık Analiz: Hafif-orta zihinsel moddasın. Bugün rutin tekrar dersleri ve kelime ezberleri için harika bir gün.'
+      : 'AI Tip: Light-moderate focus state. Ideal for vocabulary reviews and routine revision.',
+    3: isTr
+      ? 'Anlık Analiz: Dengeli odak seviyesindesin. Pomodoro tekniği ile 1.5 saatlik verimli ders veya proje oturumunu kolayca tamamlayabilirsin.'
+      : 'AI Tip: Balanced focus state. Use Pomodoro to comfortably complete study blocks.',
+    4: isTr
+      ? 'Anlık Analiz: Yüksek zihinsel performans modundasın! Beyin karmaşık mantık yürütmeye ve ağır problem çözmeye hazır.'
+      : 'AI Tip: High cognitive performance! Your brain is primed for complex logic and problem solving.',
+    5: isTr
+      ? 'Anlık Analiz: MAKSİMUM DERİN ODAK! Bildirimleri kapat, DND moduna geç ve en az 2 saatlik kesintisiz deneme sınavı seansı başlat.'
+      : 'AI Tip: PEAK FLOW STATE! Enable DND mode and initiate an uninterrupted deep study block.',
+  };
+
+  const apiKey = process.env.GEMINI_API_KEY || process.env.NEXT_PUBLIC_GEMINI_API_KEY;
+  if (!apiKey) return fallbackTips[level] || fallbackTips[3];
+
+  try {
+    const ai = new GoogleGenAI({ apiKey });
+    const prompt = isTr
+      ? `Kullanıcının AI tarafından analiz edilmiş anlık zihinsel odak seviyesi: ${level}/5. Bu seviyedeki bir öğrenci/çalışan için tam şu an uygulanabilecek 1-2 cümlelik kişiselleştirilmiş, eyleme geçirici, özgün bir AI ritim ve odak tavsiyesi üret. Sadece tavsiye metnini yaz.`
+      : `User's AI-evaluated real-time mental focus level is ${level}/5. Write a 1-2 sentence personalized, actionable rhythm and focus tip in English. Return only the tip text.`;
+
+    const response = await ai.models.generateContent({
+      model: 'gemini-3.5-flash-lite',
+      contents: prompt,
+      config: {
+        maxOutputTokens: 256,
+        temperature: 0.7,
+      },
+    });
+
+    const text = response.text?.trim();
+    if (text && text.length > 20) return text;
+    return fallbackTips[level] || fallbackTips[3];
+  } catch (err) {
+    console.error('❌ [Gemini] generateRealtimeTipAction hatası:', err);
+    return fallbackTips[level] || fallbackTips[3];
+  }
+}
