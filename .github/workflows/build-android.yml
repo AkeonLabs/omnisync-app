@@ -31,6 +31,9 @@ jobs:
           fi
           npx cap sync android
 
+      - name: Generate Android app icons
+        run: npx --yes @capacitor/assets generate --android
+
       - name: Add Health Connect permissions to AndroidManifest.xml
         run: |
           MANIFEST="android/app/src/main/AndroidManifest.xml"
