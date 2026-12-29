@@ -3541,10 +3541,19 @@ SADECE RAKAM YAZ (Örn: 4). Başka hiçbir kelime veya açıklama yazma.
               <button
                 type="button"
                 disabled={!downgradeReason}
-                onClick={async () => {
-                  await handleChangePlan("free");
-                  setShowDowngradeModal(false);
-                }}
+               onClick={async () => {
+  await supabase.auth.updateUser({
+    data: {
+      plan: "free",
+      last_downgrade_reason: downgradeReason,
+      last_downgrade_note: downgradeNote.trim(),
+      last_downgrade_at: new Date().toISOString(),
+    },
+  });
+  await handleChangePlan("free");
+  setShowDowngradeModal(false);
+}}
+
                 className="flex-1 py-2.5 bg-red-500/15 hover:bg-red-500/25 border border-red-500/30 text-red-400 font-bold text-xs rounded-xl cursor-pointer transition disabled:opacity-40 disabled:cursor-not-allowed"
               >
                 {isTr ? "Onayla ve Basic'e Geç" : "Confirm Downgrade"}
