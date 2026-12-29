@@ -1,6 +1,10 @@
 "use client";
 import { ConnectWearableButton } from "@/components/ConnectWearableButton";
-import { generateGeminiPlan } from '@/app/actions/gemini';
+import {
+  generateGeminiPlan,
+  evaluateFocusLevelAction,
+  generateRealtimeTipAction,
+} from '@/app/actions/gemini';
 import { useState, useEffect } from "react";
 import { supabase } from "@/lib/supabase";
 import { useRouter, useParams } from "next/navigation";
@@ -76,13 +80,13 @@ export default function DashboardPage() {
     plusHeader: isTr ? "→ Pro paketteki her şey, ayrıca:" : "→ Everything in Pro, plus:",
     trialBtn: isTr ? "7 Günlük Ücretsiz Denemeyi Başlat" : "Start 7-Day Free Trial",
     getPlusBtn: isTr ? "Plus Üyeliği Al" : "Get Plus Membership",
-    proF1: isTr ? "10 adede kadar otomatik zamanlanmış etkinlik & takvim eşitleme" : "Up to 10 auto-scheduled events & calendar sync",
+    proF1: isTr ? "Günlük 10 adede kadar otomatik zamanlanmış etkinlik" : "Up to 10 auto-scheduled daily events",
     proF2: isTr ? "Otomatik DND & Odak Modu Eşitleme (Saat/Telefon)" : "Auto DND & Focus Mode Sync (Watch/Phone)",
     proF3: isTr ? "Günlük AI Sesli Sabah Özeti" : "Daily AI Voice Morning Briefing",
     proF4: isTr ? "Tükenmişlik Erken Uyarı Sistemi (3 günlük HRV)" : "Burnout Early Warning System (3-day HRV)",
     proF5: isTr ? "Sınırsız Pro AI Danışmanı" : "Unlimited Pro AI Advisor",
     proF6: isTr ? "Çoklu cihaz eşitleme (2+ cihaz)" : "Multi-device sync (2+ devices)",
-    plusF1: isTr ? "25 etkinliğe kadar / sınırsız güç görevleri" : "Up to 25 events / unlimited power tasks",
+    plusF1: isTr ? "Günlük 25 etkinliğe kadar / sınırsız güç görevleri" : "Up to 25 daily events / unlimited power tasks",
     plusF2: isTr ? "Bio-Sync Partner Eşleşmesi" : "Bio-Sync Partner Matching",
     plusF3: isTr ? "Sosyal Grup Odak Odaları & Canlı Rutin Eşitleme" : "Social Party Focus Rooms & Live Routine Sync",
     plusF4: isTr ? "Öncelikli Sesli AI Danışmanı" : "Priority Voice Chat AI Consultant",
@@ -106,7 +110,7 @@ export default function DashboardPage() {
   const [userEmail, setUserEmail] = useState<string>("");
   const [userPlan, setUserPlan] = useState<string>("free");
   const [userGoal, setUserGoal] = useState<string>("");
-  const [userAvatar, setUserAvatar] = useState<string>(""); 
+  const [userAvatar, setUserAvatar] = useState<string>("");
   const [loading, setLoading] = useState<boolean>(true);
   const [updateMsg, setUpdateMsg] = useState<string>("");
   const [isAnnual, setIsAnnual] = useState<boolean>(false);
@@ -962,42 +966,8 @@ export default function DashboardPage() {
     }
 
     setIsAiEvaluating(true);
-    const apiKey = process.env.NEXT_PUBLIC_GEMINI_API_KEY;
-
-    if (apiKey) {
-      try {
-        const habitDescriptions = dayHabits.map(h => `${h.title} (Beyin Yükü: ${h.level}/5, Saat: ${h.suggestedTime})`).join(", ");
-        const prompt = `
-Sen Akeon uygulamasının nöro-bilişsel AI analizörüsün.
-Kullanıcının bugünkü görev listesi ve yoğunluğu: [${habitDescriptions}].
-Günün görev çeşitliliğini, ders/iş yükünü, dinlenme aralıklarını ve zorluk derecelerini dikkate alarak kullanıcının bugünkü "Zihinsel Odak Seviyesini" (1 ile 5 arasında tam sayı) belirle.
-SADECE RAKAM YAZ (Örn: 4). Başka hiçbir kelime veya açıklama yazma.
-        `;
-
-        const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${apiKey}`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }] })
-        });
-
-        if (res.ok) {
-          const data = await res.json();
-          const scoreStr = data?.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
-          const parsed = parseInt(scoreStr, 10);
-          if (!isNaN(parsed) && parsed >= 1 && parsed <= 5) {
-            setAiEvaluatedFocus(parsed);
-            setIsAiEvaluating(false);
-            return;
-          }
-        }
-      } catch (err) {
-        console.error("AI Odak Analiz hatası:", err);
-      }
-    }
-
-    const totalLevel = dayHabits.reduce((acc, curr) => acc + (curr.level || 3), 0);
-    const avg = Math.min(5, Math.max(1, Math.round(totalLevel / dayHabits.length)));
-    setAiEvaluatedFocus(avg);
+    const score = await evaluateFocusLevelAction(dayHabits);
+    setAiEvaluatedFocus(score);
     setIsAiEvaluating(false);
   };
 
@@ -1011,46 +981,8 @@ SADECE RAKAM YAZ (Örn: 4). Başka hiçbir kelime veya açıklama yazma.
     if (!level) return;
     setIsTipLoading(true);
     setRealtimeAiTip("");
-    const apiKey = process.env.NEXT_PUBLIC_GEMINI_API_KEY;
-
-    if (apiKey) {
-      try {
-        const prompt = `Kullanıcının AI tarafından analiz edilmiş anlık zihinsel odak seviyesi: ${level}/5. Bu seviyedeki bir öğrenci/çalışan için tam şu an uygulanabilecek 1-2 cümlelik kişiselleştirilmiş, eyleme geçirici, özgün bir AI ritim ve odak tavsiyesi üret. Sadece tavsiye metnini yaz.`;
-
-        const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${apiKey}`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            contents: [{ parts: [{ text: prompt }] }],
-            generationConfig: {
-              maxOutputTokens: 512,
-              temperature: 0.7,
-            },
-          }),
-        });
-
-        if (res.ok) {
-          const data = await res.json();
-          const text = data?.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
-          if (text && text.length > 20) {
-            setRealtimeAiTip(text);
-            setIsTipLoading(false);
-            return;
-          }
-        }
-      } catch (err) {
-        console.error("AI Tip alma hatası:", err);
-      }
-    }
-
-    const fallbackTips: Record<number, string> = {
-      1: isTr ? "Anlık Analiz: Zihinsel enerjin bugün düşük seviyede. Hafif yürüyüş ve kitap okuma gibi düşük beyin yükü gerektiren rutinlere odaklan." : "AI Tip: Mental energy is low today. Focus on light activities like 15-minute walks or light reading.",
-      2: isTr ? "Anlık Analiz: Hafif-orta zihinsel moddasın. Bugün rutin tekrar dersleri ve kelime ezberleri için harika bir gün." : "AI Tip: Light-moderate focus state. Ideal for vocabulary reviews and routine revision.",
-      3: isTr ? "Anlık Analiz: Dengeli odak seviyesindesin. Pomodoro tekniği ile 1.5 saatlik verimli ders veya proje oturumunu kolayca tamamlayabilirsin." : "AI Tip: Balanced focus state. Use Pomodoro to comfortably complete study blocks.",
-      4: isTr ? "Anlık Analiz: Yüksek zihinsel performans modundasın! Beyin karmaşık mantık yürütmeye ve ağır problem çözmeye hazır." : "AI Tip: High cognitive performance! Your brain is primed for complex logic and problem solving.",
-      5: isTr ? "Anlık Analiz: MAKSİMUM DERİN ODAK! Bildirimleri kapat, DND moduna geç ve en az 2 saatlik kesintisiz deneme sınavı seansı başlat." : "AI Tip: PEAK FLOW STATE! Enable DND mode and initiate an uninterrupted deep study block."
-    };
-    setRealtimeAiTip(fallbackTips[level] || fallbackTips[3]);
+    const tip = await generateRealtimeTipAction(level, isTr);
+    setRealtimeAiTip(tip);
     setIsTipLoading(false);
   };
 
@@ -1499,7 +1431,7 @@ SADECE RAKAM YAZ (Örn: 4). Başka hiçbir kelime veya açıklama yazma.
   const openEditModal = (habit: any) => {
     setEditingHabit(habit);
     setEditTitle(habit.title);
-    
+
     const match = habit.suggestedTime.match(/(\d\d:\d\d)\s*-\s*(\d\d:\d\d)/);
     if (match) {
       setEditStart(match[1]);
@@ -1542,13 +1474,13 @@ SADECE RAKAM YAZ (Örn: 4). Başka hiçbir kelime veya açıklama yazma.
 
   const parseDurationInMinutes = (title: string): number | null => {
     const tLower = title.toLowerCase();
-    
+
     const hourMatch = tLower.match(/(\d+(?:[\.,]\d+)?)\s*(?:saat|st|hours|h)/);
     if (hourMatch) {
       const val = parseFloat(hourMatch[1].replace(",", "."));
       if (!isNaN(val)) return Math.round(val * 60);
     }
-    
+
     const minMatch = tLower.match(/(\d+)\s*(?:dk|dakika|min|mins|minute|minutes)/);
     if (minMatch) {
       const val = parseInt(minMatch[1], 10);
@@ -1697,7 +1629,7 @@ SADECE RAKAM YAZ (Örn: 4). Başka hiçbir kelime veya açıklama yazma.
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col md:flex-row font-sans relative">
       {isNavOpen && (
-        <div 
+        <div
           onClick={() => setIsNavOpen(false)}
           className="fixed inset-0 bg-black/70 backdrop-blur-sm z-40 md:hidden transition-opacity"
         />
@@ -1758,7 +1690,7 @@ SADECE RAKAM YAZ (Örn: 4). Başka hiçbir kelime veya açıklama yazma.
 
         <div className="pt-6 border-t border-slate-800/80">
           <div className="flex items-center gap-3 mb-3">
-            <label className="relative cursor-pointer group" title="Profil Fotoğrafını Değiştir">
+            <label className="relative cursor-pointer group" title={isTr ? "Profil Fotoğrafını Değiştir" : "Change Profile Picture"}>
               <input type="file" accept="image/*" onChange={handleAvatarChange} className="hidden" />
               <div
                 className={`w-10 h-10 rounded-full p-0.5 transition group-hover:opacity-90 ${
@@ -1812,7 +1744,7 @@ SADECE RAKAM YAZ (Örn: 4). Başka hiçbir kelime veya açıklama yazma.
             type="button"
             onClick={() => setIsNavOpen(!isNavOpen)}
             className="p-2 bg-slate-900 hover:bg-slate-800 border border-slate-700/80 text-cyan-400 rounded-xl transition flex items-center justify-center cursor-pointer"
-            title="Sekme Menüsü"
+            title={isTr ? "Sekme Menüsü" : "Menu"}
           >
             {isNavOpen ? (
               <span className="text-lg font-black leading-none px-0.5">✕</span>
@@ -1843,7 +1775,7 @@ SADECE RAKAM YAZ (Örn: 4). Başka hiçbir kelime veya açıklama yazma.
               <p className="text-xs text-slate-400 mt-1">
                 {t.welcome} <span className="text-cyan-400 font-semibold truncate max-w-[120px] inline-block align-bottom">{userName}</span>, {t.subTitle}
               </p>
-              
+
               {currentDateTime && (
                 <div className="inline-flex items-center gap-2 px-3 py-1 mt-2 bg-slate-900/90 border border-cyan-500/30 rounded-xl shadow-lg shadow-cyan-500/5">
                   <span className="w-2 h-2 rounded-full bg-cyan-400 animate-ping shrink-0" />
@@ -1951,7 +1883,7 @@ SADECE RAKAM YAZ (Örn: 4). Başka hiçbir kelime veya açıklama yazma.
                   </button>
                 </div>
               )}
-              
+
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 <div className="p-5 bg-slate-900/80 border border-slate-800/80 rounded-2xl shadow-lg">
                   <div className="flex justify-between items-center text-slate-400 text-xs font-medium">
@@ -1970,7 +1902,7 @@ SADECE RAKAM YAZ (Örn: 4). Başka hiçbir kelime veya açıklama yazma.
                   </div>
                   {!btConnected && wearableDevice === "No wearable" ? (
                     <div className="mt-2 flex items-center gap-2 text-slate-500 text-xs font-bold italic">
-                      🔒 Cihaz Bağlı Değil
+                      {isTr ? "🔒 Cihaz Bağlı Değil" : "🔒 No Device Connected"}
                     </div>
                   ) : (
                     <div className="mt-2 flex items-baseline gap-2">
@@ -1979,7 +1911,7 @@ SADECE RAKAM YAZ (Örn: 4). Başka hiçbir kelime veya açıklama yazma.
                       </span>
                       {btConnected && (
                         <span className="text-[10px] font-bold text-emerald-400 bg-emerald-500/10 border border-emerald-500/30 px-2 py-0.5 rounded-full animate-pulse">
-                          ● Canlı
+                          {isTr ? "● Canlı" : "● Live"}
                         </span>
                       )}
                     </div>
@@ -1998,15 +1930,17 @@ SADECE RAKAM YAZ (Örn: 4). Başka hiçbir kelime veya açıklama yazma.
                   </div>
                   {currentDayHabits.length < 4 ? (
                     <div className="mt-2 text-xs font-bold text-amber-400">
-                      🔒 En az 4 görev girilmelidir ({currentDayHabits.length}/4)
+                      {isTr
+                        ? `🔒 En az 4 görev girilmelidir (${currentDayHabits.length}/4)`
+                        : `🔒 At least 4 tasks required (${currentDayHabits.length}/4)`}
                     </div>
                   ) : isAiEvaluating ? (
                     <div className="mt-2 text-xs font-bold text-cyan-400 animate-pulse">
-                      ⚡ AI Seviyeyi Hesaplıyor...
+                      {isTr ? "⚡ AI Seviyeyi Hesaplıyor..." : "⚡ AI Evaluating Level..."}
                     </div>
                   ) : (
                     <div className="text-2xl font-black text-indigo-400 mt-2">
-                      Sev. {aiEvaluatedFocus}/5
+                      {isTr ? `Sev. ${aiEvaluatedFocus}/5` : `Lvl. ${aiEvaluatedFocus}/5`}
                     </div>
                   )}
                 </div>
@@ -2016,14 +1950,16 @@ SADECE RAKAM YAZ (Örn: 4). Başka hiçbir kelime veya açıklama yazma.
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div>
                     <h3 className="text-base font-bold text-white flex items-center gap-2">
-                      ⚡ Günlük Ritim & Rutin Özeti
+                      ⚡ {isTr ? "Günlük Ritim & Rutin Özeti" : "Daily Rhythm & Routine Summary"}
                     </h3>
                     <p className="text-xs text-slate-400 mt-0.5">
-                      Gününüzün tamamlanma oranını ve zaman akışındaki rutinlerinizi minimalist kart yapısıyla takip edin.
+                      {isTr
+                        ? "Gününüzün tamamlanma oranını ve zaman akışındaki rutinlerinizi minimalist kart yapısıyla takip edin."
+                        : "Track your daily completion rate and scheduled routines in a minimalist timeline."}
                     </p>
                   </div>
                   <div className="text-xs font-bold text-cyan-400 bg-cyan-500/10 px-3 py-1.5 rounded-xl border border-cyan-500/20 self-start sm:self-auto">
-                    {selectedDay} Limiti: {currentDayHabits.length}/{getPlanLimit(userPlan)}
+                    {selectedDay} {isTr ? "Limiti:" : "Limit:"} {currentDayHabits.length}/{getPlanLimit(userPlan)}
                   </div>
                 </div>
 
@@ -2041,14 +1977,16 @@ SADECE RAKAM YAZ (Örn: 4). Başka hiçbir kelime veya açıklama yazma.
 
                 <div className="p-4 bg-slate-950 border border-slate-800 rounded-xl space-y-3">
                   <div className="flex justify-between items-center text-xs">
-                    <span className="text-slate-400 font-medium">Günün Tamamlanma Oranı ({selectedDay})</span>
+                    <span className="text-slate-400 font-medium">
+                      {isTr ? `Günün Tamamlanma Oranı (${selectedDay})` : `Daily Completion Rate (${selectedDay})`}
+                    </span>
                     <span className="font-bold text-cyan-400">
                       %{currentDayHabits.length > 0 ? Math.round((currentDayHabits.filter(h => h.completed).length / currentDayHabits.length) * 100) : 0}
                     </span>
                   </div>
-                  
+
                   <div className="w-full h-2.5 bg-slate-900 rounded-full overflow-hidden border border-slate-800">
-                    <div 
+                    <div
                       className="h-full bg-gradient-to-r from-cyan-500 via-blue-500 to-emerald-400 transition-all duration-500"
                       style={{
                         width: `${currentDayHabits.length > 0 ? (currentDayHabits.filter(h => h.completed).length / currentDayHabits.length) * 100 : 0}%`
@@ -2058,25 +1996,25 @@ SADECE RAKAM YAZ (Örn: 4). Başka hiçbir kelime veya açıklama yazma.
 
                   <div className="flex flex-wrap gap-2 pt-1 text-[10px]">
                     <span className="px-2.5 py-1 bg-cyan-500/10 text-cyan-300 border border-cyan-500/20 rounded-md font-semibold">
-                      Verimlilik: {currentDayHabits.filter(h => h.category === "Verimlilik").length} Görev
+                      {isTr ? "Verimlilik:" : "Productivity:"} {currentDayHabits.filter(h => h.category === "Verimlilik").length} {isTr ? "Görev" : "Tasks"}
                     </span>
                     <span className="px-2.5 py-1 bg-emerald-500/10 text-emerald-300 border border-emerald-500/20 rounded-md font-semibold">
-                      Spor: {currentDayHabits.filter(h => h.category === "Spor").length} Görev
+                      {isTr ? "Spor:" : "Sports:"} {currentDayHabits.filter(h => h.category === "Spor").length} {isTr ? "Görev" : "Tasks"}
                     </span>
                     <span className="px-2.5 py-1 bg-purple-500/10 text-purple-300 border border-purple-500/20 rounded-md font-semibold">
-                      Sağlık: {currentDayHabits.filter(h => h.category === "Sağlık").length} Görev
+                      {isTr ? "Sağlık:" : "Health:"} {currentDayHabits.filter(h => h.category === "Sağlık").length} {isTr ? "Görev" : "Tasks"}
                     </span>
                   </div>
                 </div>
 
                 <div className="p-4 bg-slate-950 border border-slate-800 rounded-xl">
                   <h4 className="text-xs font-bold text-slate-300 mb-3 flex items-center gap-1.5">
-                    🕒 Akıllı Zaman Akışı ({selectedDay})
+                    🕒 {isTr ? `Akıllı Zaman Akışı (${selectedDay})` : `Smart Timeline (${selectedDay})`}
                   </h4>
 
                   {currentDayHabits.length === 0 ? (
                     <div className="text-center py-6 text-slate-500 text-xs italic">
-                      Bu gün için planlanmış bir rutin bulunmuyor.
+                      {isTr ? "Bu gün için planlanmış bir rutin bulunmuyor." : "No routines scheduled for this day."}
                     </div>
                   ) : (
                     <div className="space-y-2.5">
@@ -2084,8 +2022,8 @@ SADECE RAKAM YAZ (Örn: 4). Başka hiçbir kelime veya açıklama yazma.
                         .slice()
                         .sort((a, b) => (a.suggestedTime || "").localeCompare(b.suggestedTime || ""))
                         .map((habit) => (
-                          <div 
-                            key={habit.id} 
+                          <div
+                            key={habit.id}
                             className={`p-3 rounded-lg border flex flex-col gap-2 text-xs transition ${habit.completed ? "bg-slate-900/40 border-slate-800 opacity-60" : "bg-slate-900/90 border-slate-800"}`}
                           >
                             <div className="flex items-center justify-between">
@@ -2094,12 +2032,12 @@ SADECE RAKAM YAZ (Örn: 4). Başka hiçbir kelime veya açıklama yazma.
                                   {habit.suggestedTime}
                                 </span>
                                 <span className={`font-semibold truncate ${habit.completed ? "line-through text-slate-500" : "text-slate-200"}`}>
-                                  {habit.isManual && <span className="text-amber-400 mr-1">[Sabit]</span>}
+                                  {habit.isManual && <span className="text-amber-400 mr-1">{isTr ? "[Sabit]" : "[Fixed]"}</span>}
                                   {habit.title}
                                 </span>
                               </div>
                               <span className="text-[10px] font-bold text-cyan-400 bg-cyan-500/10 px-2 py-0.5 rounded border border-cyan-500/20 shrink-0 ml-2">
-                                Sev. {habit.level}
+                                {isTr ? `Sev. ${habit.level}` : `Lvl. ${habit.level}`}
                               </span>
                             </div>
 
@@ -2133,7 +2071,7 @@ SADECE RAKAM YAZ (Örn: 4). Başka hiçbir kelime veya açıklama yazma.
                       {isTr ? "Tümünü Yönet →" : "Manage All →"}
                     </button>
                   </div>
-                  
+
                   {currentDayHabits.length === 0 ? (
                     <div className="text-center py-8 text-slate-500 text-xs border border-dashed border-slate-800 rounded-xl">
                       {isTr ? `${selectedDay} günü için eklenmiş rutin bulunmuyor.` : "No routines for this day."}
@@ -2146,7 +2084,7 @@ SADECE RAKAM YAZ (Örn: 4). Başka hiçbir kelime veya açıklama yazma.
                           className={`p-4 rounded-xl border transition flex flex-col gap-3 ${habit.completed ? "bg-slate-950/60 border-emerald-500/30 text-slate-400" : "bg-slate-950 border-slate-800 hover:border-slate-700 text-slate-200"}`}
                         >
                           <div className="flex items-center justify-between">
-                            <div 
+                            <div
                               onClick={() => toggleHabit(habit.id)}
                               className="flex items-center gap-3 cursor-pointer flex-1 min-w-0"
                             >
@@ -2155,7 +2093,7 @@ SADECE RAKAM YAZ (Örn: 4). Başka hiçbir kelime veya açıklama yazma.
                               </div>
                               <div className="min-w-0">
                                 <div className={`text-xs font-semibold truncate flex items-center gap-1.5 ${habit.completed ? "line-through text-slate-500" : ""}`}>
-                                  {habit.isManual && <span className="text-amber-400 text-[10px] font-bold">[Sabit]</span>}
+                                  {habit.isManual && <span className="text-amber-400 text-[10px] font-bold">{isTr ? "[Sabit]" : "[Fixed]"}</span>}
                                   {habit.title}
                                 </div>
                                 <div className="flex flex-wrap gap-2 mt-1">
@@ -2163,10 +2101,10 @@ SADECE RAKAM YAZ (Örn: 4). Başka hiçbir kelime veya açıklama yazma.
                                     {habit.category}
                                   </span>
                                   <span className="text-[10px] text-cyan-400 bg-cyan-500/10 px-2 py-0.5 rounded border border-cyan-500/20 font-bold">
-                                    Beyin Yükü: Sev. {habit.level}
+                                    {isTr ? `Beyin Yükü: Sev. ${habit.level}` : `Brain Load: Lvl. ${habit.level}`}
                                   </span>
                                   <span className="text-[10px] text-amber-400 bg-amber-500/10 px-2 py-0.5 rounded font-mono font-bold">
-                                    Saat: {habit.suggestedTime}
+                                    {isTr ? `Saat: ${habit.suggestedTime}` : `Time: ${habit.suggestedTime}`}
                                   </span>
                                 </div>
                               </div>
@@ -2178,10 +2116,10 @@ SADECE RAKAM YAZ (Örn: 4). Başka hiçbir kelime veya açıklama yazma.
                                   e.stopPropagation();
                                   openEditModal(habit);
                                 }}
-                                title="Düzenle"
+                                title={isTr ? "Düzenle" : "Edit"}
                                 className="px-2.5 py-1 bg-slate-800 hover:bg-cyan-500/20 text-cyan-400 border border-slate-700 rounded-lg text-xs font-bold transition cursor-pointer"
                               >
-                                ✏️ Düzenle
+                                ✏️ {isTr ? "Düzenle" : "Edit"}
                               </button>
                               <button
                                 type="button"
@@ -2189,7 +2127,7 @@ SADECE RAKAM YAZ (Örn: 4). Başka hiçbir kelime veya açıklama yazma.
                                   e.stopPropagation();
                                   deleteHabit(habit.id);
                                 }}
-                                title="Rutini Sil"
+                                title={isTr ? "Rutini Sil" : "Delete Routine"}
                                 className="text-slate-500 hover:text-red-400 p-1 rounded-lg hover:bg-red-500/10 transition cursor-pointer"
                               >
                                 🗑️
@@ -2220,7 +2158,7 @@ SADECE RAKAM YAZ (Örn: 4). Başka hiçbir kelime veya açıklama yazma.
                   <div className="p-6 bg-slate-900/80 border border-slate-800/80 rounded-2xl shadow-lg">
                     <h3 className="text-base font-bold text-white mb-2">{t.membershipHeader}</h3>
                     <p className="text-xs text-slate-400 mb-4 truncate">{userEmail}</p>
-                    
+
                     <div className="p-4 bg-slate-950 border border-slate-800 rounded-xl text-xs space-y-2 mb-4">
                       <div className="flex justify-between">
                         <span className="text-slate-400">{t.activePlan}:</span>
@@ -2231,7 +2169,7 @@ SADECE RAKAM YAZ (Örn: 4). Başka hiçbir kelime veya açıklama yazma.
                         </span>
                       </div>
                       <div className="flex justify-between pt-1 border-t border-slate-800">
-                        <span className="text-slate-400">{selectedDay} Günlük Kullanım:</span>
+                        <span className="text-slate-400">{selectedDay} {isTr ? "Günlük Kullanım:" : "Daily Usage:"}</span>
                         <span className="font-bold text-amber-400">{currentDayHabits.length} / {getPlanLimit(userPlan)}</span>
                       </div>
                     </div>
@@ -2254,12 +2192,14 @@ SADECE RAKAM YAZ (Örn: 4). Başka hiçbir kelime veya açıklama yazma.
                   <div>
                     <h3 className="text-base font-bold text-white">{t.focusLevelText}</h3>
                     <p className="text-xs text-slate-400 mt-0.5">
-                      Seviye, yapay zeka tarafından günün görev yükü analiz edilerek otomatik belirlenir.
+                      {isTr
+                        ? "Seviye, yapay zeka tarafından günün görev yükü analiz edilerek otomatik belirlenir."
+                        : "Level is automatically calculated by AI based on your daily task load."}
                     </p>
                   </div>
                   {aiEvaluatedFocus && (
                     <span className="text-xs font-bold text-cyan-400 bg-cyan-500/10 px-3 py-1 rounded-full border border-cyan-500/30">
-                      AI Değerlendirmesi: Sev. {aiEvaluatedFocus}
+                      {isTr ? `AI Değerlendirmesi: Sev. ${aiEvaluatedFocus}` : `AI Evaluation: Lvl. ${aiEvaluatedFocus}`}
                     </span>
                   )}
                 </div>
@@ -2274,9 +2214,13 @@ SADECE RAKAM YAZ (Örn: 4). Başka hiçbir kelime veya açıklama yazma.
                         </h4>
                         <p className="text-xs text-slate-200 leading-relaxed font-medium">
                           {currentDayHabits.length < 4
-                            ? "Zihinsel Odak analizi ve AI ipuçlarının aktifleşmesi için seçili güne en az 4 görev eklemelisiniz."
+                            ? isTr
+                              ? "Zihinsel Odak analizi ve AI ipuçlarının aktifleşmesi için seçili güne en az 4 görev eklemelisiniz."
+                              : "Add at least 4 tasks to the selected day to activate Mental Focus analysis and AI tips."
                             : isTipLoading
-                            ? "AI anlık durumunuzu analiz ediyor ve tavsiye üretiyor..."
+                            ? isTr
+                              ? "AI anlık durumunuzu analiz ediyor ve tavsiye üretiyor..."
+                              : "AI is analyzing your current state and generating a tip..."
                             : realtimeAiTip}
                         </p>
                       </div>
@@ -2286,7 +2230,7 @@ SADECE RAKAM YAZ (Örn: 4). Başka hiçbir kelime veya açıklama yazma.
                         type="button"
                         onClick={() => generateRealtimeTip(aiEvaluatedFocus)}
                         className="p-1.5 bg-cyan-500/10 hover:bg-cyan-500/20 border border-cyan-500/30 text-cyan-400 rounded-lg text-xs font-bold transition cursor-pointer shrink-0"
-                        title="Yeni İpucu Üret"
+                        title={isTr ? "Yeni İpucu Üret" : "Generate New Tip"}
                       >
                         🔄
                       </button>
@@ -2364,13 +2308,17 @@ SADECE RAKAM YAZ (Örn: 4). Başka hiçbir kelime veya açıklama yazma.
                                   habit.completed ? "line-through text-slate-500" : "text-slate-200"
                                 }`}
                               >
-                                {habit.isManual && <span className="text-amber-400 text-[10px] font-bold">[Sabit]</span>}
+                                {habit.isManual && <span className="text-amber-400 text-[10px] font-bold">{isTr ? "[Sabit]" : "[Fixed]"}</span>}
                                 {habit.title}
                               </div>
                               <div className="flex flex-wrap gap-2 mt-1">
                                 <span className="text-[10px] text-slate-400 bg-slate-900 px-2 py-0.5 rounded">{habit.category}</span>
-                                <span className="text-[10px] text-cyan-400 bg-cyan-500/10 px-2 py-0.5 rounded font-bold">Beyin Yükü: Sev. {habit.level}</span>
-                                <span className="text-[10px] text-amber-400 bg-amber-500/10 px-2 py-0.5 rounded font-mono font-bold">Saat: {habit.suggestedTime}</span>
+                                <span className="text-[10px] text-cyan-400 bg-cyan-500/10 px-2 py-0.5 rounded font-bold">
+                                  {isTr ? `Beyin Yükü: Sev. ${habit.level}` : `Brain Load: Lvl. ${habit.level}`}
+                                </span>
+                                <span className="text-[10px] text-amber-400 bg-amber-500/10 px-2 py-0.5 rounded font-mono font-bold">
+                                  {isTr ? `Saat: ${habit.suggestedTime}` : `Time: ${habit.suggestedTime}`}
+                                </span>
                               </div>
                             </div>
                           </div>
@@ -2831,7 +2779,7 @@ SADECE RAKAM YAZ (Örn: 4). Başka hiçbir kelime veya açıklama yazma.
                   </span>
                 )}
               </div>
-              
+
               <div className="p-6 bg-slate-900/90 border border-slate-800 rounded-2xl space-y-6">
                 <h3 className="text-sm font-bold text-cyan-400 tracking-wider">{t.sec1Title}</h3>
                 <div className="flex items-center justify-between gap-4 opacity-75">
@@ -3022,17 +2970,17 @@ SADECE RAKAM YAZ (Örn: 4). Başka hiçbir kelime veya açıklama yazma.
                             }}
                             className="bg-transparent text-xs text-cyan-400 font-bold text-center focus:outline-none w-full cursor-pointer"
                           >
-                            <option value="5.0 Hours" className="bg-slate-900 text-white">5.0 Hours (5 Saat)</option>
-                            <option value="5.5 Hours" className="bg-slate-900 text-white">5.5 Hours (5.5 Saat)</option>
-                            <option value="6.0 Hours" className="bg-slate-900 text-white">6.0 Hours (6 Saat)</option>
-                            <option value="6.5 Hours" className="bg-slate-900 text-white">6.5 Hours (6.5 Saat)</option>
-                            <option value="7.0 Hours" className="bg-slate-900 text-white">7.0 Hours (7 Saat)</option>
-                            <option value="7.5 Hours" className="bg-slate-900 text-white">7.5 Hours (7.5 Saat)</option>
-                            <option value="8.0 Hours" className="bg-slate-900 text-white">8.0 Hours (8 Saat)</option>
-                            <option value="8.5 Hours" className="bg-slate-900 text-white">8.5 Hours (8.5 Saat)</option>
-                            <option value="9.0 Hours" className="bg-slate-900 text-white">9.0 Hours (9 Saat)</option>
-                            <option value="9.5 Hours" className="bg-slate-900 text-white">9.5 Hours (9.5 Saat)</option>
-                            <option value="10.0 Hours" className="bg-slate-900 text-white">10.0 Hours (10 Saat)</option>
+                            <option value="5.0 Hours" className="bg-slate-900 text-white">5.0 Hours</option>
+                            <option value="5.5 Hours" className="bg-slate-900 text-white">5.5 Hours</option>
+                            <option value="6.0 Hours" className="bg-slate-900 text-white">6.0 Hours</option>
+                            <option value="6.5 Hours" className="bg-slate-900 text-white">6.5 Hours</option>
+                            <option value="7.0 Hours" className="bg-slate-900 text-white">7.0 Hours</option>
+                            <option value="7.5 Hours" className="bg-slate-900 text-white">7.5 Hours</option>
+                            <option value="8.0 Hours" className="bg-slate-900 text-white">8.0 Hours</option>
+                            <option value="8.5 Hours" className="bg-slate-900 text-white">8.5 Hours</option>
+                            <option value="9.0 Hours" className="bg-slate-900 text-white">9.0 Hours</option>
+                            <option value="9.5 Hours" className="bg-slate-900 text-white">9.5 Hours</option>
+                            <option value="10.0 Hours" className="bg-slate-900 text-white">10.0 Hours</option>
                           </select>
                         </div>
                       </div>
@@ -3088,16 +3036,16 @@ SADECE RAKAM YAZ (Örn: 4). Başka hiçbir kelime veya açıklama yazma.
                           }}
                           className="bg-transparent text-xs text-cyan-400 font-bold text-center focus:outline-none w-full cursor-pointer"
                         >
-                          <option value="Europe/Istanbul" className="bg-slate-900 text-white">Europe/Istanbul (İstanbul, Türkiye)</option>
-                          <option value="Europe/Berlin" className="bg-slate-900 text-white">Europe/Berlin (Berlin, Almanya)</option>
-                          <option value="Europe/London" className="bg-slate-900 text-white">Europe/London (Londra, İngiltere)</option>
-                          <option value="Europe/Paris" className="bg-slate-900 text-white">Europe/Paris (Paris, Fransa)</option>
-                          <option value="America/New_York" className="bg-slate-900 text-white">America/New_York (New York, ABD)</option>
-                          <option value="America/Los_Angeles" className="bg-slate-900 text-white">America/Los_Angeles (Los Angeles, ABD)</option>
-                          <option value="Asia/Tokyo" className="bg-slate-900 text-white">Asia/Tokyo (Tokyo, Japonya)</option>
-                          <option value="Asia/Dubai" className="bg-slate-900 text-white">Asia/Dubai (Dubai, BAE)</option>
-                          <option value="Asia/Singapore" className="bg-slate-900 text-white">Asia/Singapore (Singapur)</option>
-                          <option value="Australia/Sydney" className="bg-slate-900 text-white">Australia/Sydney (Sidney, Avustralya)</option>
+                          <option value="Europe/Istanbul" className="bg-slate-900 text-white">Europe/Istanbul</option>
+                          <option value="Europe/Berlin" className="bg-slate-900 text-white">Europe/Berlin</option>
+                          <option value="Europe/London" className="bg-slate-900 text-white">Europe/London</option>
+                          <option value="Europe/Paris" className="bg-slate-900 text-white">Europe/Paris</option>
+                          <option value="America/New_York" className="bg-slate-900 text-white">America/New_York</option>
+                          <option value="America/Los_Angeles" className="bg-slate-900 text-white">America/Los_Angeles</option>
+                          <option value="Asia/Tokyo" className="bg-slate-900 text-white">Asia/Tokyo</option>
+                          <option value="Asia/Dubai" className="bg-slate-900 text-white">Asia/Dubai</option>
+                          <option value="Asia/Singapore" className="bg-slate-900 text-white">Asia/Singapore</option>
+                          <option value="Australia/Sydney" className="bg-slate-900 text-white">Australia/Sydney</option>
                         </select>
                       </div>
                     </div>
@@ -3136,7 +3084,9 @@ SADECE RAKAM YAZ (Örn: 4). Başka hiçbir kelime veya açıklama yazma.
                     className="w-full p-3 bg-slate-950 border border-slate-800 rounded-xl flex justify-between items-center hover:border-cyan-500 transition cursor-pointer text-left"
                   >
                     <span className="text-slate-300">{t.notifications}</span>
-                    <span className="text-cyan-400 font-bold">{openSettingPanel === "notifications" ? "Kapat ↑" : "Yapılandır ↓"}</span>
+                    <span className="text-cyan-400 font-bold">
+                      {openSettingPanel === "notifications" ? (isTr ? "Kapat ↑" : "Close ↑") : (isTr ? "Yapılandır ↓" : "Configure ↓")}
+                    </span>
                   </button>
                   {openSettingPanel === "notifications" && (
                     <div className="p-3 bg-slate-950/70 border border-slate-800 rounded-xl text-[11px] text-slate-300">
@@ -3159,7 +3109,9 @@ SADECE RAKAM YAZ (Örn: 4). Başka hiçbir kelime veya açıklama yazma.
                     className="w-full p-3 bg-slate-950 border border-slate-800 rounded-xl flex justify-between items-center hover:border-cyan-500 transition cursor-pointer text-left"
                   >
                     <span className="text-slate-300">{t.helpSupport}</span>
-                    <span className="text-cyan-400 font-bold">{openSettingPanel === "support" ? "Kapat ↑" : "İletişim ↓"}</span>
+                    <span className="text-cyan-400 font-bold">
+                      {openSettingPanel === "support" ? (isTr ? "Kapat ↑" : "Close ↑") : (isTr ? "İletişim ↓" : "Contact ↓")}
+                    </span>
                   </button>
                   {openSettingPanel === "support" && (
                     <div className="p-3 bg-slate-950/70 border border-slate-800 rounded-xl text-[11px] text-slate-300">
@@ -3233,7 +3185,7 @@ SADECE RAKAM YAZ (Örn: 4). Başka hiçbir kelime veya açıklama yazma.
                         {t.proHeader}
                       </div>
                       <ul className="text-xs text-slate-300 space-y-2.5">
-                        <li className="flex items-start gap-2"><span className="text-cyan-400">✓</span> Günlük 10 adede kadar otomatik zamanlanmış etkinlik</li>
+                        <li className="flex items-start gap-2"><span className="text-cyan-400">✓</span> {t.proF1}</li>
                         <li className="flex items-start gap-2"><span className="text-cyan-400">✓</span> {t.proF2}</li>
                         <li className="flex items-start gap-2"><span className="text-cyan-400">✓</span> {t.proF3}</li>
                         <li className="flex items-start gap-2"><span className="text-cyan-400">✓</span> {t.proF4}</li>
@@ -3284,7 +3236,7 @@ SADECE RAKAM YAZ (Örn: 4). Başka hiçbir kelime veya açıklama yazma.
                         {t.plusHeader}
                       </div>
                       <ul className="text-xs text-slate-300 space-y-2.5">
-                        <li className="flex items-start gap-2"><span className="text-purple-400">✓</span> Günlük 25 etkinliğe kadar / sınırsız güç görevleri</li>
+                        <li className="flex items-start gap-2"><span className="text-purple-400">✓</span> {t.plusF1}</li>
                         <li className="flex items-start gap-2"><span className="text-purple-400">✓</span> {t.plusF2}</li>
                         <li className="flex items-start gap-2"><span className="text-purple-400">✓</span> {t.plusF3}</li>
                         <li className="flex items-start gap-2"><span className="text-purple-400">✓</span> {t.plusF4}</li>
@@ -3335,10 +3287,12 @@ SADECE RAKAM YAZ (Örn: 4). Başka hiçbir kelime veya açıklama yazma.
       {editingHabit && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm">
           <div className="w-full max-w-md rounded-2xl border border-slate-800 bg-slate-900 p-6 shadow-2xl space-y-4">
-            <h3 className="text-lg font-bold text-white">✏️ Rutini Düzenle</h3>
+            <h3 className="text-lg font-bold text-white">✏️ {isTr ? "Rutini Düzenle" : "Edit Routine"}</h3>
             <div className="space-y-3">
               <div>
-                <label className="block text-xs text-slate-400 mb-1">Görev Adı (Max 50 kr.)</label>
+                <label className="block text-xs text-slate-400 mb-1">
+                  {isTr ? "Görev Adı (Max 50 kr.)" : "Task Title (Max 50 chars)"}
+                </label>
                 <input
                   type="text"
                   maxLength={50}
@@ -3348,7 +3302,9 @@ SADECE RAKAM YAZ (Örn: 4). Başka hiçbir kelime veya açıklama yazma.
                 />
               </div>
               <div>
-                <label className="block text-xs text-slate-400 mb-1">Saat Aralığı (Başlangıç ve Bitiş)</label>
+                <label className="block text-xs text-slate-400 mb-1">
+                  {isTr ? "Saat Aralığı (Başlangıç ve Bitiş)" : "Time Range (Start & End)"}
+                </label>
                 <div className="flex items-center gap-2 bg-slate-950 border border-slate-800 p-2 rounded-xl">
                   <input
                     type="time"
@@ -3372,14 +3328,14 @@ SADECE RAKAM YAZ (Örn: 4). Başka hiçbir kelime veya açıklama yazma.
                 onClick={() => setEditingHabit(null)}
                 className="px-4 py-2 bg-slate-800 text-slate-400 rounded-xl text-xs cursor-pointer"
               >
-                İptal
+                {isTr ? "İptal" : "Cancel"}
               </button>
               <button
                 type="button"
                 onClick={handleSaveEdit}
                 className="px-4 py-2 bg-cyan-400 text-slate-950 font-bold rounded-xl text-xs cursor-pointer"
               >
-                Kaydet
+                {isTr ? "Kaydet" : "Save"}
               </button>
             </div>
           </div>
@@ -3541,19 +3497,18 @@ SADECE RAKAM YAZ (Örn: 4). Başka hiçbir kelime veya açıklama yazma.
               <button
                 type="button"
                 disabled={!downgradeReason}
-               onClick={async () => {
-  await supabase.auth.updateUser({
-    data: {
-      plan: "free",
-      last_downgrade_reason: downgradeReason,
-      last_downgrade_note: downgradeNote.trim(),
-      last_downgrade_at: new Date().toISOString(),
-    },
-  });
-  await handleChangePlan("free");
-  setShowDowngradeModal(false);
-}}
-
+                onClick={async () => {
+                  await supabase.auth.updateUser({
+                    data: {
+                      plan: "free",
+                      last_downgrade_reason: downgradeReason,
+                      last_downgrade_note: downgradeNote.trim(),
+                      last_downgrade_at: new Date().toISOString(),
+                    },
+                  });
+                  await handleChangePlan("free");
+                  setShowDowngradeModal(false);
+                }}
                 className="flex-1 py-2.5 bg-red-500/15 hover:bg-red-500/25 border border-red-500/30 text-red-400 font-bold text-xs rounded-xl cursor-pointer transition disabled:opacity-40 disabled:cursor-not-allowed"
               >
                 {isTr ? "Onayla ve Basic'e Geç" : "Confirm Downgrade"}
