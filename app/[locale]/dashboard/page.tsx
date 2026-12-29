@@ -127,14 +127,14 @@ export default function DashboardPage() {
   const [dailyRewardAmount, setDailyRewardAmount] = useState<number>(20);
   const [showDailyModal, setShowDailyModal] = useState<boolean>(false);
 
-  // Madde 14 & 15: Avatar Mağazası State'leri
+  // [FIX 4] Madde 14 & 15: Avatar Mağazası (Gradyan Çerçeve + Rozet Mührü)
   const avatarShopItems = [
-    { id: "cyber_wolf", name: isTr ? "Siber Kurt" : "Cyber Wolf", icon: "🐺", price: 50, color: "from-cyan-500 to-blue-600" },
-    { id: "focus_samurai", name: isTr ? "Odak Samurayı" : "Focus Samurai", icon: "🥷", price: 100, color: "from-indigo-500 to-purple-600" },
-    { id: "cosmic_astro", name: isTr ? "Kozmik Astronot" : "Cosmic Astronaut", icon: "🧑‍🚀", price: 150, color: "from-emerald-500 to-teal-600" },
-    { id: "golden_phoenix", name: isTr ? "Altın Anka" : "Golden Phoenix", icon: "🔥", price: 250, color: "from-amber-400 to-orange-600" },
-    { id: "zen_dragon", name: isTr ? "Zen Ejderhası" : "Zen Dragon", icon: "🐉", price: 400, color: "from-rose-500 to-purple-700" },
-    { id: "omni_crown", name: isTr ? "Akeon Tacı" : "Akeon Crown", icon: "👑", price: 600, color: "from-yellow-400 to-amber-600" },
+    { id: "cyber_wolf", name: isTr ? "Siber Kurt" : "Cyber Wolf", icon: "🐺", price: 50, color: "from-cyan-500 to-blue-600", ring: "ring-cyan-400 shadow-cyan-500/40", badgeBg: "bg-cyan-500" },
+    { id: "focus_samurai", name: isTr ? "Odak Samurayı" : "Focus Samurai", icon: "🥷", price: 100, color: "from-indigo-500 to-purple-600", ring: "ring-purple-400 shadow-purple-500/40", badgeBg: "bg-purple-600" },
+    { id: "cosmic_astro", name: isTr ? "Kozmik Astronot" : "Cosmic Astronaut", icon: "🧑‍🚀", price: 150, color: "from-emerald-500 to-teal-600", ring: "ring-emerald-400 shadow-emerald-500/40", badgeBg: "bg-emerald-500" },
+    { id: "golden_phoenix", name: isTr ? "Altın Anka" : "Golden Phoenix", icon: "🔥", price: 250, color: "from-amber-400 to-orange-600", ring: "ring-amber-400 shadow-amber-500/50", badgeBg: "bg-amber-500" },
+    { id: "zen_dragon", name: isTr ? "Zen Ejderhası" : "Zen Dragon", icon: "🐉", price: 400, color: "from-rose-500 to-purple-700", ring: "ring-rose-400 shadow-rose-500/50", badgeBg: "bg-rose-500" },
+    { id: "omni_crown", name: isTr ? "Akeon Tacı" : "Akeon Crown", icon: "👑", price: 600, color: "from-yellow-400 to-amber-600", ring: "ring-yellow-300 shadow-yellow-400/60", badgeBg: "bg-yellow-400" },
   ];
 
   const [ownedAvatars, setOwnedAvatars] = useState<string[]>([]);
@@ -1752,20 +1752,40 @@ SADECE RAKAM YAZ (Örn: 4). Başka hiçbir kelime veya açıklama yazma.
 
         <div className="pt-6 border-t border-slate-800/80">
           <div className="flex items-center gap-3 mb-3">
+            {/* [FIX 4] Taklit Edilemeyen Çerçeve + Rozet Mührü */}
             <label className="relative cursor-pointer group" title="Profil Fotoğrafını Değiştir">
               <input type="file" accept="image/*" onChange={handleAvatarChange} className="hidden" />
+              <div
+                className={`w-10 h-10 rounded-full p-0.5 transition group-hover:opacity-90 ${
+                  activeShopAvatar
+                    ? `ring-2 ${activeShopAvatar.ring} shadow-lg bg-gradient-to-tr ${activeShopAvatar.color}`
+                    : "border-2 border-cyan-500/80"
+                }`}
+              >
+                {userAvatar ? (
+                  <img
+                    src={userAvatar}
+                    alt="Profile"
+                    className="w-full h-full rounded-full object-cover bg-slate-900"
+                  />
+                ) : (
+                  <div className="w-full h-full rounded-full bg-slate-900 flex items-center justify-center font-bold text-white text-xs">
+                    {userName.charAt(0).toUpperCase()}
+                  </div>
+                )}
+              </div>
               {activeShopAvatar ? (
-                <div className={`w-9 h-9 rounded-full bg-gradient-to-tr ${activeShopAvatar.color} flex items-center justify-center text-lg border-2 border-amber-400 shadow-md group-hover:opacity-80 transition`}>
+                <span
+                  className={`absolute -bottom-1 -right-1 w-5 h-5 rounded-full ${activeShopAvatar.badgeBg} border-2 border-slate-950 flex items-center justify-center text-[10px] shadow-md`}
+                  title={activeShopAvatar.name}
+                >
                   {activeShopAvatar.icon}
-                </div>
-              ) : userAvatar ? (
-                <img src={userAvatar} alt="Profile" className="w-9 h-9 rounded-full object-cover border-2 border-cyan-500 shadow-md group-hover:opacity-80 transition" />
+                </span>
               ) : (
-                <div className="w-9 h-9 rounded-full bg-gradient-to-tr from-cyan-500 to-blue-600 flex items-center justify-center font-bold text-white text-xs shadow-md group-hover:opacity-80 transition">
-                  {userName.charAt(0).toUpperCase()}
-                </div>
+                <span className="absolute bottom-0 right-0 w-3.5 h-3.5 bg-cyan-400 border-2 border-slate-900 rounded-full text-[9px] flex items-center justify-center text-slate-950 font-bold">
+                  +
+                </span>
               )}
-              <span className="absolute bottom-0 right-0 w-3 h-3 bg-cyan-400 border-2 border-slate-900 rounded-full text-[8px] flex items-center justify-center text-slate-950 font-bold">+</span>
             </label>
             <div className="overflow-hidden">
               <div className="text-xs font-bold text-white truncate max-w-[150px]">{userName}</div>
@@ -3604,7 +3624,7 @@ SADECE RAKAM YAZ (Örn: 4). Başka hiçbir kelime veya açıklama yazma.
                   >
                     <div className="flex items-center gap-3 min-w-0">
                       <div
-                        className={`w-11 h-11 rounded-full bg-gradient-to-tr ${item.color} flex items-center justify-center text-xl shadow-md shrink-0`}
+                        className={`w-11 h-11 rounded-full bg-gradient-to-tr ${item.color} flex items-center justify-center text-xl shadow-md shrink-0 ring-2 ${item.ring}`}
                       >
                         {item.icon}
                       </div>
