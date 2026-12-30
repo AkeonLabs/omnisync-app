@@ -887,7 +887,7 @@ export default function DashboardPage() {
 
       if (lastClaim !== todayStr) {
         const nextStreak = lastClaim === yesterdayStr ? metaStreak + 1 : 1;
-        const reward = nextStreak % 7 === 0 ? 100 : Math.min(50, 20 + (nextStreak - 1) * 5);
+                const reward = nextStreak % 7 === 0 ? 20 : 5;
         setDailyRewardAmount(reward);
         setCanClaimDaily(true);
         setShowDailyModal(true);
@@ -1301,7 +1301,7 @@ export default function DashboardPage() {
 
     const lastClaim = typeof window !== "undefined" ? localStorage.getItem("omni_last_claim_date") || "" : "";
     const nextStreak = lastClaim === yesterdayStr ? loginStreak + 1 : 1;
-    const reward = nextStreak % 7 === 0 ? 100 : Math.min(50, 20 + (nextStreak - 1) * 5);
+            const reward = nextStreak % 7 === 0 ? 20 : 5;
     const nextPoints = ritimPoints + reward;
 
     setRitimPoints(nextPoints);
