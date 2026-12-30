@@ -466,7 +466,28 @@ export default function DashboardPage() {
   const [isTimerRunning, setIsTimerRunning] = useState<boolean>(false);
   const [isTimerMinimized, setIsTimerMinimized] = useState<boolean>(false);
 
-  // Zamanlayıcıyı sayfa yenilense bile localStorage'dan geri yükle
+  // Bulut (Supabase) + localStorage senkronizasyon yardımcısı
+  const syncTimerToCloud = async (payload: any | null) => {
+    if (typeof window !== "undefined") {
+      if (payload) {
+        localStorage.setItem("omni_active_timer", JSON.stringify(payload));
+      } else {
+        localStorage.removeItem("omni_active_timer");
+      }
+    }
+    try {
+      const { data: { user } } = await supabase.auth.getUser();
+      if (user) {
+        await supabase.auth.updateUser({
+          data: { active_timer: payload },
+        });
+      }
+    } catch (err) {
+      console.error("Timer cloud sync hatası:", err);
+    }
+  };
+
+  // Zamanlayıcıyı sayfa yenilense bile localStorage'dan hızlıca geri yükle
   useEffect(() => {
     if (typeof window === "undefined") return;
     try {
@@ -480,13 +501,8 @@ export default function DashboardPage() {
 
       if (saved.isRunning && saved.endTime) {
         const remaining = Math.ceil((saved.endTime - Date.now()) / 1000);
-        if (remaining > 0) {
-          setTimerRemainingSec(remaining);
-          setIsTimerRunning(true);
-        } else {
-          setTimerRemainingSec(0);
-          setIsTimerRunning(true);
-        }
+        setTimerRemainingSec(Math.max(0, remaining));
+        setIsTimerRunning(true);
       } else {
         setTimerRemainingSec(Math.max(0, Number(saved.remainingSec) || 0));
         setIsTimerRunning(false);
@@ -497,7 +513,7 @@ export default function DashboardPage() {
     }
   }, []);
 
-  // Zamanlayıcı her değiştiğinde localStorage'a kaydet
+  // Zamanlayıcı her değiştiğinde localStorage'a kaydet (bulut kaydı aksiyonlarda yapılır)
   useEffect(() => {
     if (typeof window === "undefined") return;
     if (!activeTimerHabit) {
@@ -961,6 +977,22 @@ export default function DashboardPage() {
 
       setOwnedAvatars(Array.isArray(savedOwned) ? savedOwned : []);
       setEquippedAvatar(savedEquipped);
+
+      // Aktif zamanlayıcıyı hesaptan (Supabase) geri yükle
+      const cloudTimer = user.user_metadata?.active_timer;
+      if (cloudTimer?.habit) {
+        setActiveTimerHabit(cloudTimer.habit);
+        setIsTimerMinimized(Boolean(cloudTimer.isMinimized));
+
+        if (cloudTimer.isRunning && cloudTimer.endTime) {
+          const remaining = Math.ceil((cloudTimer.endTime - Date.now()) / 1000);
+          setTimerRemainingSec(Math.max(0, remaining));
+          setIsTimerRunning(true);
+        } else {
+          setTimerRemainingSec(Math.max(0, Number(cloudTimer.remainingSec) || 0));
+          setIsTimerRunning(false);
+        }
+      }
     };
 
     const loadInitialUser = async () => {
@@ -1463,14 +1495,62 @@ export default function DashboardPage() {
     return Math.max(2, Math.round((minutes / 30) * 2));
   };
 
-  // Zamanlayıcıyı Başlat
+  // Zamanlayıcıyı Başlat (Sıfırlama korumalı + bulut kayıtlı)
   const startFocusTimer = (habit: any) => {
     if (habit.completed) return;
+
+    // Aynı görev zaten aktifse süreyi sıfırlama, sadece zamanlayıcıyı öne getir
+    if (activeTimerHabit?.id === habit.id) {
+      setIsTimerMinimized(false);
+      syncTimerToCloud({
+        habit: activeTimerHabit,
+        isRunning: isTimerRunning,
+        isMinimized: false,
+        remainingSec: timerRemainingSec,
+        endTime: isTimerRunning ? Date.now() + timerRemainingSec * 1000 : null,
+      });
+      return;
+    }
+
+    // Başka bir görev çalışıyorsa kullanıcıdan onay al
+    if (activeTimerHabit) {
+      const ok = confirm(
+        isTr
+          ? `Şu an "${activeTimerHabit.title}" çalışıyor. Onu bırakıp bunu başlatmak istiyor musun?`
+          : `"${activeTimerHabit.title}" is currently running. Switch to this task?`
+      );
+      if (!ok) return;
+    }
+
     const totalMinutes = getHabitDurationMinutes(habit);
+    const totalSec = totalMinutes * 60;
+    const payload = {
+      habit,
+      isRunning: true,
+      isMinimized: false,
+      remainingSec: totalSec,
+      endTime: Date.now() + totalSec * 1000,
+    };
+
     setActiveTimerHabit(habit);
-    setTimerRemainingSec(totalMinutes * 60);
+    setTimerRemainingSec(totalSec);
     setIsTimerRunning(true);
     setIsTimerMinimized(false);
+    syncTimerToCloud(payload);
+  };
+
+  // Duraklat / Devam Et (Bulut senkronlu)
+  const handleToggleTimerRun = () => {
+    if (!activeTimerHabit) return;
+    const nextRunning = !isTimerRunning;
+    setIsTimerRunning(nextRunning);
+    syncTimerToCloud({
+      habit: activeTimerHabit,
+      isRunning: nextRunning,
+      isMinimized: isTimerMinimized,
+      remainingSec: timerRemainingSec,
+      endTime: nextRunning ? Date.now() + timerRemainingSec * 1000 : null,
+    });
   };
 
   // Süre dolunca görevi otomatik tamamla ve RP ver
@@ -1498,9 +1578,7 @@ export default function DashboardPage() {
     setActiveTimerHabit(null);
     setIsTimerRunning(false);
     setIsTimerMinimized(false);
-    if (typeof window !== "undefined") {
-      localStorage.removeItem("omni_active_timer");
-    }
+    syncTimerToCloud(null);
   };
 
   // Geri Sayım Sayacı
@@ -2242,7 +2320,9 @@ export default function DashboardPage() {
                                   }}
                                   className="px-2.5 py-1 bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-400 border border-emerald-500/30 rounded-lg text-xs font-bold transition cursor-pointer whitespace-nowrap"
                                 >
-                                  ⏱️ {isTr ? "Başlat" : "Start"} (+{calculateHabitRp(habit)} RP)
+                                  {activeTimerHabit?.id === habit.id
+                                    ? `🟢 ${isTr ? "Çalışıyor" : "Running"} (${formatSeconds(timerRemainingSec)})`
+                                    : `⏱️ ${isTr ? "Başlat" : "Start"} (+${calculateHabitRp(habit)} RP)`}
                                 </button>
                               )}
                               <button
@@ -2467,7 +2547,9 @@ export default function DashboardPage() {
                                 }}
                                 className="px-2.5 py-1.5 bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-400 border border-emerald-500/30 rounded-lg text-xs font-bold transition cursor-pointer whitespace-nowrap"
                               >
-                                ⏱️ {isTr ? "Başlat" : "Start"} (+{calculateHabitRp(habit)} RP)
+                                {activeTimerHabit?.id === habit.id
+                                  ? `🟢 ${isTr ? "Çalışıyor" : "Running"} (${formatSeconds(timerRemainingSec)})`
+                                  : `⏱️ ${isTr ? "Başlat" : "Start"} (+${calculateHabitRp(habit)} RP)`}
                               </button>
                             )}
                             <button
@@ -3849,7 +3931,7 @@ export default function DashboardPage() {
             <div className="flex gap-2">
               <button
                 type="button"
-                onClick={() => setIsTimerRunning(!isTimerRunning)}
+                onClick={handleToggleTimerRun}
                 className="flex-1 py-2.5 bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold text-xs rounded-xl cursor-pointer transition"
               >
                 {isTimerRunning
@@ -3863,9 +3945,7 @@ export default function DashboardPage() {
                     setIsTimerRunning(false);
                     setActiveTimerHabit(null);
                     setIsTimerMinimized(false);
-                    if (typeof window !== "undefined") {
-                      localStorage.removeItem("omni_active_timer");
-                    }
+                    syncTimerToCloud(null);
                   }
                 }}
                 className="flex-1 py-2.5 bg-red-500/15 hover:bg-red-500/25 border border-red-500/30 text-red-400 font-bold text-xs rounded-xl cursor-pointer transition"
@@ -3895,7 +3975,7 @@ export default function DashboardPage() {
             type="button"
             onClick={(e) => {
               e.stopPropagation();
-              setIsTimerRunning(!isTimerRunning);
+              handleToggleTimerRun();
             }}
             className="px-2.5 py-1.5 bg-slate-800 hover:bg-slate-700 text-cyan-400 rounded-lg text-xs font-bold cursor-pointer"
           >
