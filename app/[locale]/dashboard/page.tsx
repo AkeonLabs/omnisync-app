@@ -466,6 +466,56 @@ export default function DashboardPage() {
   const [isTimerRunning, setIsTimerRunning] = useState<boolean>(false);
   const [isTimerMinimized, setIsTimerMinimized] = useState<boolean>(false);
 
+  // Zamanlayıcıyı sayfa yenilense bile localStorage'dan geri yükle
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    try {
+      const savedRaw = localStorage.getItem("omni_active_timer");
+      if (!savedRaw) return;
+      const saved = JSON.parse(savedRaw);
+      if (!saved?.habit) return;
+
+      setActiveTimerHabit(saved.habit);
+      setIsTimerMinimized(Boolean(saved.isMinimized));
+
+      if (saved.isRunning && saved.endTime) {
+        const remaining = Math.ceil((saved.endTime - Date.now()) / 1000);
+        if (remaining > 0) {
+          setTimerRemainingSec(remaining);
+          setIsTimerRunning(true);
+        } else {
+          setTimerRemainingSec(0);
+          setIsTimerRunning(true);
+        }
+      } else {
+        setTimerRemainingSec(Math.max(0, Number(saved.remainingSec) || 0));
+        setIsTimerRunning(false);
+      }
+    } catch (err) {
+      console.error("Zamanlayıcı geri yükleme hatası:", err);
+      localStorage.removeItem("omni_active_timer");
+    }
+  }, []);
+
+  // Zamanlayıcı her değiştiğinde localStorage'a kaydet
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    if (!activeTimerHabit) {
+      localStorage.removeItem("omni_active_timer");
+      return;
+    }
+
+    const payload = {
+      habit: activeTimerHabit,
+      isRunning: isTimerRunning,
+      isMinimized: isTimerMinimized,
+      remainingSec: timerRemainingSec,
+      endTime: isTimerRunning ? Date.now() + timerRemainingSec * 1000 : null,
+    };
+
+    localStorage.setItem("omni_active_timer", JSON.stringify(payload));
+  }, [activeTimerHabit, isTimerRunning, isTimerMinimized, timerRemainingSec]);
+
   const saveSettings = async (updates: Record<string, any>) => {
     if (typeof window === "undefined") return;
     const current = JSON.parse(localStorage.getItem("omni_user_settings") || "{}");
@@ -1448,6 +1498,9 @@ export default function DashboardPage() {
     setActiveTimerHabit(null);
     setIsTimerRunning(false);
     setIsTimerMinimized(false);
+    if (typeof window !== "undefined") {
+      localStorage.removeItem("omni_active_timer");
+    }
   };
 
   // Geri Sayım Sayacı
@@ -3810,6 +3863,9 @@ export default function DashboardPage() {
                     setIsTimerRunning(false);
                     setActiveTimerHabit(null);
                     setIsTimerMinimized(false);
+                    if (typeof window !== "undefined") {
+                      localStorage.removeItem("omni_active_timer");
+                    }
                   }
                 }}
                 className="flex-1 py-2.5 bg-red-500/15 hover:bg-red-500/25 border border-red-500/30 text-red-400 font-bold text-xs rounded-xl cursor-pointer transition"
