@@ -978,20 +978,22 @@ export default function DashboardPage() {
       setOwnedAvatars(Array.isArray(savedOwned) ? savedOwned : []);
       setEquippedAvatar(savedEquipped);
 
-      // Aktif zamanlayıcıyı hesaptan (Supabase) geri yükle (Buluttan gelince de sağ altta mini bar olarak başlasın)
+            // Aktif zamanlayıcıyı sadece ilk yüklemede veya zaten açık değilse buluttan geri yükle
       const cloudTimer = user.user_metadata?.active_timer;
       if (cloudTimer?.habit) {
-        setActiveTimerHabit(cloudTimer.habit);
-        setIsTimerMinimized(true);
-
-        if (cloudTimer.isRunning && cloudTimer.endTime) {
-          const remaining = Math.ceil((cloudTimer.endTime - Date.now()) / 1000);
-          setTimerRemainingSec(Math.max(0, remaining));
-          setIsTimerRunning(true);
-        } else {
-          setTimerRemainingSec(Math.max(0, Number(cloudTimer.remainingSec) || 0));
-          setIsTimerRunning(false);
-        }
+        setActiveTimerHabit((prev: any) => {
+          if (prev?.id === cloudTimer.habit.id) return prev; // Zaten açıksa dokunma (pop-up'ı kapatma)
+          setIsTimerMinimized(true);
+          if (cloudTimer.isRunning && cloudTimer.endTime) {
+            const remaining = Math.ceil((cloudTimer.endTime - Date.now()) / 1000);
+            setTimerRemainingSec(Math.max(0, remaining));
+            setIsTimerRunning(true);
+          } else {
+            setTimerRemainingSec(Math.max(0, Number(cloudTimer.remainingSec) || 0));
+            setIsTimerRunning(false);
+          }
+          return cloudTimer.habit;
+        });
       }
     };
 
