@@ -464,6 +464,7 @@ export default function DashboardPage() {
   const [activeTimerHabit, setActiveTimerHabit] = useState<any | null>(null);
   const [timerRemainingSec, setTimerRemainingSec] = useState<number>(0);
   const [isTimerRunning, setIsTimerRunning] = useState<boolean>(false);
+  const [isTimerMinimized, setIsTimerMinimized] = useState<boolean>(false);
 
   const saveSettings = async (updates: Record<string, any>) => {
     if (typeof window === "undefined") return;
@@ -1419,6 +1420,7 @@ export default function DashboardPage() {
     setActiveTimerHabit(habit);
     setTimerRemainingSec(totalMinutes * 60);
     setIsTimerRunning(true);
+    setIsTimerMinimized(false);
   };
 
   // Süre dolunca görevi otomatik tamamla ve RP ver
@@ -1445,6 +1447,7 @@ export default function DashboardPage() {
     }
     setActiveTimerHabit(null);
     setIsTimerRunning(false);
+    setIsTimerMinimized(false);
   };
 
   // Geri Sayım Sayacı
@@ -3749,9 +3752,24 @@ export default function DashboardPage() {
         </div>
       )}
 
-      {activeTimerHabit && (
-        <div className="fixed inset-0 bg-slate-950/90 backdrop-blur-md flex items-center justify-center p-4 z-50">
-          <div className="bg-slate-900 border border-emerald-500/40 rounded-2xl max-w-sm w-full p-6 shadow-2xl text-center space-y-5">
+      {activeTimerHabit && !isTimerMinimized && (
+        <div
+          onClick={() => setIsTimerMinimized(true)}
+          className="fixed inset-0 bg-slate-950/90 backdrop-blur-md flex items-center justify-center p-4 z-50"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="bg-slate-900 border border-emerald-500/40 rounded-2xl max-w-sm w-full p-6 shadow-2xl text-center space-y-5 relative"
+          >
+            <button
+              type="button"
+              onClick={() => setIsTimerMinimized(true)}
+              title={isTr ? "Arka Plana Al" : "Minimize"}
+              className="absolute top-4 right-4 px-2.5 py-1 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-lg text-xs font-bold transition cursor-pointer"
+            >
+              —
+            </button>
+
             <div>
               <span className="text-[10px] font-bold uppercase tracking-widest text-emerald-400 bg-emerald-500/10 border border-emerald-500/30 px-3 py-1 rounded-full">
                 {isTr ? "Odak Modu Aktif" : "Focus Mode Active"}
@@ -3791,6 +3809,7 @@ export default function DashboardPage() {
                   if (confirm(isTr ? "Oturumu iptal edersen RP kazanamazsın. Emin misin?" : "Cancel session without earning RP?")) {
                     setIsTimerRunning(false);
                     setActiveTimerHabit(null);
+                    setIsTimerMinimized(false);
                   }
                 }}
                 className="flex-1 py-2.5 bg-red-500/15 hover:bg-red-500/25 border border-red-500/30 text-red-400 font-bold text-xs rounded-xl cursor-pointer transition"
@@ -3799,6 +3818,33 @@ export default function DashboardPage() {
               </button>
             </div>
           </div>
+        </div>
+      )}
+
+      {activeTimerHabit && isTimerMinimized && (
+        <div
+          onClick={() => setIsTimerMinimized(false)}
+          className="fixed bottom-4 right-4 z-50 bg-slate-900/95 backdrop-blur-md border border-emerald-500/40 rounded-2xl px-4 py-3 shadow-2xl shadow-emerald-500/10 flex items-center gap-3 cursor-pointer hover:border-emerald-400 transition"
+        >
+          <span className={`w-2.5 h-2.5 rounded-full shrink-0 ${isTimerRunning ? "bg-emerald-400 animate-pulse" : "bg-amber-400"}`} />
+          <div className="min-w-0">
+            <div className="text-[11px] font-bold text-white truncate max-w-[140px]">
+              {activeTimerHabit.title}
+            </div>
+            <div className="text-sm font-black font-mono text-emerald-400 leading-tight">
+              {formatSeconds(timerRemainingSec)}
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              setIsTimerRunning(!isTimerRunning);
+            }}
+            className="px-2.5 py-1.5 bg-slate-800 hover:bg-slate-700 text-cyan-400 rounded-lg text-xs font-bold cursor-pointer"
+          >
+            {isTimerRunning ? "⏸" : "▶"}
+          </button>
         </div>
       )}
 
