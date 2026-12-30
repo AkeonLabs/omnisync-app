@@ -141,6 +141,26 @@ export default function DashboardPage() {
   const [dailyRewardAmount, setDailyRewardAmount] = useState<number>(5);
   const [showDailyModal, setShowDailyModal] = useState<boolean>(false);
 
+  // Bildirim izni iste (ilk yüklemede)
+  useEffect(() => {
+    if (typeof window !== "undefined" && "Notification" in window && Notification.permission === "default") {
+      Notification.requestPermission().catch(() => {});
+    }
+  }, []);
+
+  const sendAppNotification = (title: string, body: string) => {
+    setUpdateMsg(`${title}: ${body}`);
+    setTimeout(() => setUpdateMsg(""), 6000);
+
+    if (typeof window !== "undefined" && "Notification" in window && Notification.permission === "granted") {
+      try {
+        new Notification(title, { body });
+      } catch (err) {
+        console.error("Bildirim gönderme hatası:", err);
+      }
+    }
+  };
+
   // Madde 14 & 15: Avatar Mağazası (Özel Vektör İkon + Gradyan Çerçeve + Rozet Mührü)
   const avatarShopItems = [
     { id: "cyber_wolf", name: isTr ? "Siber Kurt" : "Cyber Wolf", Icon: Shield, price: 50, color: "from-cyan-500 to-blue-600", ring: "ring-cyan-400 shadow-cyan-500/40", badgeBg: "bg-cyan-500" },
@@ -467,7 +487,6 @@ export default function DashboardPage() {
   const [isTimerRunning, setIsTimerRunning] = useState<boolean>(false);
   const [isTimerMinimized, setIsTimerMinimized] = useState<boolean>(true);
 
-  // Bulut (Supabase) + localStorage senkronizasyon yardımcısı
   const syncTimerToCloud = async (payload: any | null) => {
     if (typeof window !== "undefined") {
       if (payload) {
@@ -488,7 +507,6 @@ export default function DashboardPage() {
     }
   };
 
-  // Zamanlayıcıyı sayfa yenilense bile localStorage'dan hızlıca geri yükle (küçülmüş başlar)
   useEffect(() => {
     if (typeof window === "undefined") return;
     try {
@@ -514,7 +532,6 @@ export default function DashboardPage() {
     }
   }, []);
 
-  // Zamanlayıcı her değiştiğinde localStorage'a kaydet (bulut kaydı aksiyonlarda yapılır)
   useEffect(() => {
     if (typeof window === "undefined") return;
     if (!activeTimerHabit) {
@@ -629,7 +646,22 @@ export default function DashboardPage() {
 
       setIsAutoFocusActive(Boolean(activeHabit));
 
-      // Rutin saati geldiyse ve şu an başka bir sayaç çalışmıyorsa otomatik başlat (mini bar olarak)
+      // Süresi geçmiş ama hâlâ aktif kalan zamanlayıcıyı otomatik bitir + bildirim ver
+      if (activeTimerHabit && activeTimerHabit.day === todayId && activeTimerHabit.suggestedTime) {
+        const formatted = String(activeTimerHabit.suggestedTime).replace(/\./g, ":");
+        const match = formatted.match(/(\d{2}:\d{2})\s*-\s*(\d{2}:\d{2})/);
+        if (match) {
+          let startMin = parseMin(match[1]);
+          let endMin = parseMin(match[2]);
+          if (startMin >= endMin) endMin += 1440;
+          if (currentMinutes > endMin) {
+            completeHabitWithReward(activeTimerHabit);
+            return;
+          }
+        }
+      }
+
+      // Rutin saati geldiyse ve şu an başka bir sayaç çalışmıyorsa otomatik başlat (mini bar olarak) + bildirim ver
       if (activeHabit && !activeTimerHabit) {
         const match = String(activeHabit.suggestedTime).replace(/\./g, ":").match(/(\d{2}:\d{2})\s*-\s*(\d{2}:\d{2})/);
         if (match) {
@@ -651,6 +683,13 @@ export default function DashboardPage() {
           setIsTimerRunning(true);
           setIsTimerMinimized(true);
           syncTimerToCloud(payload);
+
+          sendAppNotification(
+            isTr ? "⏱️ Rutin Başladı" : "⏱️ Routine Started",
+            isTr
+              ? `"${activeHabit.title}" saati geldi, sayaç otomatik başlatıldı.`
+              : `"${activeHabit.title}" started automatically.`
+          );
         }
       }
     };
@@ -1537,17 +1576,24 @@ export default function DashboardPage() {
     return Math.max(5, Math.min(diff, 1440));
   };
 
-  // Süreye doğru orantılı RP hesabı (Her 30 dk = 2 RP, 1 saat = 4 RP, min 2 RP)
+  // Süreye doğru orantılı ham RP hesabı (Her 30 dk = 2 RP, 1 saat = 4 RP, min 2 RP)
   const calculateHabitRp = (habit: any): number => {
     const minutes = getHabitDurationMinutes(habit);
     return Math.max(2, Math.round((minutes / 30) * 2));
+  };
+
+  // Günlük RP limitini aşmayacak şekilde GERÇEKTE kazanılacak RP
+  const getEffectiveHabitRp = (habit: any): number => {
+    const raw = calculateHabitRp(habit);
+    const limit = getDailyRpLimit(userPlan);
+    const remaining = Math.max(0, limit - dailyRpEarned);
+    return Math.min(raw, remaining);
   };
 
   // Zamanlayıcıyı Başlat (Sıfırlama korumalı + bulut kayıtlı)
   const startFocusTimer = (habit: any) => {
     if (habit.completed) return;
 
-    // Aynı görev zaten aktifse süreyi sıfırlama, sadece zamanlayıcıyı öne getir
     if (activeTimerHabit?.id === habit.id) {
       setIsTimerMinimized(false);
       syncTimerToCloud({
@@ -1560,7 +1606,6 @@ export default function DashboardPage() {
       return;
     }
 
-    // Başka bir görev çalışıyorsa kullanıcıdan onay al
     if (activeTimerHabit) {
       const ok = confirm(
         isTr
@@ -1601,13 +1646,11 @@ export default function DashboardPage() {
     });
   };
 
-  // Süre dolunca görevi otomatik tamamla ve günlük RP limitine göre ödül ver
+  // Süre dolunca görevi otomatik tamamla ve günlük RP limitine göre ödül + bildirim ver
   const completeHabitWithReward = async (target: any) => {
     const todayKey = new Date().toISOString().slice(0, 10);
     const limit = getDailyRpLimit(userPlan);
-    const rawEarned = calculateHabitRp(target);
-    const remainingQuota = Math.max(0, limit - dailyRpEarned);
-    const actualEarned = Math.min(rawEarned, remainingQuota);
+    const actualEarned = getEffectiveHabitRp(target);
 
     const updated = habits.map((h) => (h.id === target.id ? { ...h, completed: true } : h));
     syncHabitsToCloud(updated);
@@ -1632,16 +1675,16 @@ export default function DashboardPage() {
           daily_rp_date: todayKey,
         },
       });
-      setUpdateMsg(
+      sendAppNotification(
+        isTr ? "🎉 Rutin Tamamlandı" : "🎉 Routine Completed",
         actualEarned > 0
           ? isTr
-            ? `🎉 Odak tamamlandı! +${actualEarned} RP kazandın (${nextDailyRp}/${limit} günlük RP)`
-            : `🎉 Focus complete! +${actualEarned} RP earned (${nextDailyRp}/${limit} daily RP)`
+            ? `"${target.title}" bitti! +${actualEarned} RP kazandın (${nextDailyRp}/${limit} günlük RP)`
+            : `"${target.title}" finished! +${actualEarned} RP earned (${nextDailyRp}/${limit} daily RP)`
           : isTr
-          ? `✅ Görev tamamlandı! (Günlük ${limit} RP limitine ulaştın — Pro/Plus ile artırabilirsin)`
-          : `✅ Task complete! (Daily ${limit} RP cap reached — upgrade for more)`
+          ? `"${target.title}" bitti! (Günlük ${limit} RP limitine ulaştın — Pro/Plus ile artırabilirsin)`
+          : `"${target.title}" finished! (Daily ${limit} RP cap reached — upgrade for more)`
       );
-      setTimeout(() => setUpdateMsg(""), 5000);
     } catch (err) {
       console.error("RP güncelleme hatası:", err);
     }
@@ -1667,7 +1710,6 @@ export default function DashboardPage() {
     return () => clearInterval(interval);
   }, [isTimerRunning, timerRemainingSec, activeTimerHabit]);
 
-  // Manuel tıklamayı engelle, zamanlayıcıyı açmaya yönlendir
   const toggleHabit = async (id: number) => {
     const target = habits.find((h) => h.id === id);
     if (!target) return;
@@ -1698,7 +1740,6 @@ export default function DashboardPage() {
     const updated = habits.filter((h) => h.id !== id);
     syncHabitsToCloud(updated);
 
-    // Eğer silinen görev aktif zamanlayıcıda çalışıyorsa sayacı da durdur ve temizle
     if (activeTimerHabit?.id === id) {
       setIsTimerRunning(false);
       setActiveTimerHabit(null);
@@ -2404,7 +2445,9 @@ export default function DashboardPage() {
                                 >
                                   {activeTimerHabit?.id === habit.id
                                     ? `🟢 ${isTr ? "Çalışıyor" : "Running"} (${formatSeconds(timerRemainingSec)})`
-                                    : `⏱️ ${isTr ? "Başlat" : "Start"} (+${calculateHabitRp(habit)} RP)`}
+                                    : getEffectiveHabitRp(habit) > 0
+                                    ? `⏱️ ${isTr ? "Başlat" : "Start"} (+${getEffectiveHabitRp(habit)} RP)`
+                                    : `⏱️ ${isTr ? "Başlat" : "Start"} (${isTr ? "Limit Dolu" : "Cap Full"})`}
                                 </button>
                               )}
                               <button
@@ -2635,7 +2678,9 @@ export default function DashboardPage() {
                               >
                                 {activeTimerHabit?.id === habit.id
                                   ? `🟢 ${isTr ? "Çalışıyor" : "Running"} (${formatSeconds(timerRemainingSec)})`
-                                  : `⏱️ ${isTr ? "Başlat" : "Start"} (+${calculateHabitRp(habit)} RP)`}
+                                  : getEffectiveHabitRp(habit) > 0
+                                  ? `⏱️ ${isTr ? "Başlat" : "Start"} (+${getEffectiveHabitRp(habit)} RP)`
+                                  : `⏱️ ${isTr ? "Başlat" : "Start"} (${isTr ? "Limit Dolu" : "Cap Full"})`}
                               </button>
                             )}
                             <button
@@ -3405,7 +3450,7 @@ export default function DashboardPage() {
                   </button>
                   {openSettingPanel === "notifications" && (
                     <div className="p-3 bg-slate-950/70 border border-slate-800 rounded-xl text-[11px] text-slate-300">
-                      {isTr ? "E-posta ve tarayıcı içi hatırlatıcılar aktif. Rutin başlangıçlarından 10 dk önce bildirim gönderilir." : "Email and in-app reminders are enabled 10 minutes before routines."}
+                      {isTr ? "E-posta ve tarayıcı içi hatırlatıcılar aktif. Rutin başlangıç ve bitişlerinde otomatik bildirim gönderilir." : "Email and browser notifications are active when routines start and finish."}
                     </div>
                   )}
 
@@ -3999,9 +4044,13 @@ export default function DashboardPage() {
                 {activeTimerHabit.title}
               </h3>
               <p className="text-xs text-slate-400 mt-1">
-                {isTr
-                  ? `Süre dolduğunda +${calculateHabitRp(activeTimerHabit)} RP kazanacaksın`
-                  : `Earn +${calculateHabitRp(activeTimerHabit)} RP when finished`}
+                {getEffectiveHabitRp(activeTimerHabit) > 0
+                  ? isTr
+                    ? `Süre dolduğunda +${getEffectiveHabitRp(activeTimerHabit)} RP kazanacaksın`
+                    : `Earn +${getEffectiveHabitRp(activeTimerHabit)} RP when finished`
+                  : isTr
+                  ? `Günlük ${getDailyRpLimit(userPlan)} RP limitine ulaştın`
+                  : `Daily ${getDailyRpLimit(userPlan)} RP cap reached`}
               </p>
             </div>
 
