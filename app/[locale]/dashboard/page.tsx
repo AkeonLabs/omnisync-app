@@ -135,12 +135,13 @@ export default function DashboardPage() {
 
   // Madde 13: Günlük Giriş Ödülü & Ritim Puanı State'leri
   const [ritimPoints, setRitimPoints] = useState<number>(0);
+  const [dailyRpEarned, setDailyRpEarned] = useState<number>(0);
   const [loginStreak, setLoginStreak] = useState<number>(0);
   const [canClaimDaily, setCanClaimDaily] = useState<boolean>(false);
   const [dailyRewardAmount, setDailyRewardAmount] = useState<number>(5);
   const [showDailyModal, setShowDailyModal] = useState<boolean>(false);
 
-  // [FIX 4] Madde 14 & 15: Avatar Mağazası (Özel Vektör İkon + Gradyan Çerçeve + Rozet Mührü)
+  // Madde 14 & 15: Avatar Mağazası (Özel Vektör İkon + Gradyan Çerçeve + Rozet Mührü)
   const avatarShopItems = [
     { id: "cyber_wolf", name: isTr ? "Siber Kurt" : "Cyber Wolf", Icon: Shield, price: 50, color: "from-cyan-500 to-blue-600", ring: "ring-cyan-400 shadow-cyan-500/40", badgeBg: "bg-cyan-500" },
     { id: "focus_samurai", name: isTr ? "Odak Samurayı" : "Focus Samurai", Icon: Swords, price: 100, color: "from-indigo-500 to-purple-600", ring: "ring-purple-400 shadow-purple-500/40", badgeBg: "bg-purple-600" },
@@ -487,7 +488,7 @@ export default function DashboardPage() {
     }
   };
 
-  // Zamanlayıcıyı sayfa yenilense bile localStorage'dan hızlıca geri yükle (Her açılışta/yenilemede küçülmüş başlasın)
+  // Zamanlayıcıyı sayfa yenilense bile localStorage'dan hızlıca geri yükle (küçülmüş başlar)
   useEffect(() => {
     if (typeof window === "undefined") return;
     try {
@@ -573,6 +574,12 @@ export default function DashboardPage() {
     return 4;
   };
 
+  const getDailyRpLimit = (plan: string) => {
+    if (plan === "plus") return 25;
+    if (plan === "pro") return 15;
+    return 8;
+  };
+
   const parseMin = (tStr: string) => {
     const [hh, mm] = tStr.split(":").map(Number);
     return (hh || 0) * 60 + (mm || 0);
@@ -621,12 +628,37 @@ export default function DashboardPage() {
       });
 
       setIsAutoFocusActive(Boolean(activeHabit));
+
+      // Rutin saati geldiyse ve şu an başka bir sayaç çalışmıyorsa otomatik başlat (mini bar olarak)
+      if (activeHabit && !activeTimerHabit) {
+        const match = String(activeHabit.suggestedTime).replace(/\./g, ":").match(/(\d{2}:\d{2})\s*-\s*(\d{2}:\d{2})/);
+        if (match) {
+          let endMin = parseMin(match[2]);
+          const startMin = parseMin(match[1]);
+          if (startMin >= endMin) endMin += 1440;
+          const remainingSec = Math.max(60, (endMin - currentMinutes) * 60);
+
+          const payload = {
+            habit: activeHabit,
+            isRunning: true,
+            isMinimized: true,
+            remainingSec,
+            endTime: Date.now() + remainingSec * 1000,
+          };
+
+          setActiveTimerHabit(activeHabit);
+          setTimerRemainingSec(remainingSec);
+          setIsTimerRunning(true);
+          setIsTimerMinimized(true);
+          syncTimerToCloud(payload);
+        }
+      }
     };
 
     checkActiveRoutine();
     const interval = setInterval(checkActiveRoutine, 60000);
     return () => clearInterval(interval);
-  }, [autoFocusSync, habits]);
+  }, [autoFocusSync, habits, activeTimerHabit]);
 
   const getBurnoutStatus = () => {
     const validDays = hrvHistory.filter((d) => d.hrvMs != null);
@@ -665,7 +697,7 @@ export default function DashboardPage() {
   const recommendedBedTime = formatTimeMinutes(bedTimeMin);
   const recommendedCaffeineCutoff = formatTimeMinutes(caffeineCutoffMin);
 
-  // [FIX 2] Sesli Okuma / TTS (Android yerel TTS + Web Fallback)
+  // Sesli Okuma / TTS (Android yerel TTS + Web Fallback)
   const handleSpeakBriefing = async () => {
     const count = currentDayHabits.length;
     const completed = currentDayHabits.filter((h) => h.completed).length;
@@ -953,6 +985,20 @@ export default function DashboardPage() {
       setLoginStreak(metaStreak);
 
       const todayStr = new Date().toISOString().slice(0, 10);
+      const savedRpDate =
+        user.user_metadata?.daily_rp_date ||
+        (typeof window !== "undefined" ? localStorage.getItem("omni_daily_rp_date") : "") ||
+        "";
+      const savedDailyRp =
+        savedRpDate === todayStr
+          ? Number(
+              user.user_metadata?.daily_rp_earned ??
+                (typeof window !== "undefined" ? localStorage.getItem("omni_daily_rp_earned") : 0) ??
+                0
+            )
+          : 0;
+      setDailyRpEarned(savedDailyRp);
+
       const yesterday = new Date();
       yesterday.setDate(yesterday.getDate() - 1);
       const yesterdayStr = yesterday.toISOString().slice(0, 10);
@@ -978,11 +1024,11 @@ export default function DashboardPage() {
       setOwnedAvatars(Array.isArray(savedOwned) ? savedOwned : []);
       setEquippedAvatar(savedEquipped);
 
-            // Aktif zamanlayıcıyı sadece ilk yüklemede veya zaten açık değilse buluttan geri yükle
+      // Aktif zamanlayıcıyı sadece ilk yüklemede veya zaten açık değilse buluttan geri yükle
       const cloudTimer = user.user_metadata?.active_timer;
       if (cloudTimer?.habit) {
         setActiveTimerHabit((prev: any) => {
-          if (prev?.id === cloudTimer.habit.id) return prev; // Zaten açıksa dokunma (pop-up'ı kapatma)
+          if (prev?.id === cloudTimer.habit.id) return prev;
           setIsTimerMinimized(true);
           if (cloudTimer.isRunning && cloudTimer.endTime) {
             const remaining = Math.ceil((cloudTimer.endTime - Date.now()) / 1000);
@@ -1481,14 +1527,14 @@ export default function DashboardPage() {
     router.push(`/${locale}`);
   };
 
-  // Görevin saat aralığından dakika cinsinden süreyi bul (Örn: "09:00 - 10:30" -> 90 dk)
+  // Görevin saat aralığından dakika cinsinden süreyi bul (4 saat sınırı kaldırıldı, 24 saate kadar destekler)
   const getHabitDurationMinutes = (habit: any): number => {
     if (!habit?.suggestedTime) return 30;
     const match = String(habit.suggestedTime).replace(/\./g, ":").match(/(\d{2}:\d{2})\s*-\s*(\d{2}:\d{2})/);
     if (!match) return 30;
     let diff = parseMin(match[2]) - parseMin(match[1]);
     if (diff <= 0) diff += 1440;
-    return Math.max(5, Math.min(diff, 240));
+    return Math.max(5, Math.min(diff, 1440));
   };
 
   // Süreye doğru orantılı RP hesabı (Her 30 dk = 2 RP, 1 saat = 4 RP, min 2 RP)
@@ -1555,23 +1601,45 @@ export default function DashboardPage() {
     });
   };
 
-  // Süre dolunca görevi otomatik tamamla ve RP ver
+  // Süre dolunca görevi otomatik tamamla ve günlük RP limitine göre ödül ver
   const completeHabitWithReward = async (target: any) => {
-    const earned = calculateHabitRp(target);
+    const todayKey = new Date().toISOString().slice(0, 10);
+    const limit = getDailyRpLimit(userPlan);
+    const rawEarned = calculateHabitRp(target);
+    const remainingQuota = Math.max(0, limit - dailyRpEarned);
+    const actualEarned = Math.min(rawEarned, remainingQuota);
+
     const updated = habits.map((h) => (h.id === target.id ? { ...h, completed: true } : h));
     syncHabitsToCloud(updated);
 
-    const nextPoints = ritimPoints + earned;
+    const nextPoints = ritimPoints + actualEarned;
+    const nextDailyRp = dailyRpEarned + actualEarned;
+
     setRitimPoints(nextPoints);
+    setDailyRpEarned(nextDailyRp);
+
     if (typeof window !== "undefined") {
       localStorage.setItem("omni_ritim_points", String(nextPoints));
+      localStorage.setItem("omni_daily_rp_earned", String(nextDailyRp));
+      localStorage.setItem("omni_daily_rp_date", todayKey);
     }
+
     try {
-      await supabase.auth.updateUser({ data: { ritim_points: nextPoints } });
+      await supabase.auth.updateUser({
+        data: {
+          ritim_points: nextPoints,
+          daily_rp_earned: nextDailyRp,
+          daily_rp_date: todayKey,
+        },
+      });
       setUpdateMsg(
-        isTr
-          ? `🎉 Odak tamamlandı! +${earned} RP kazandın (${target.title})`
-          : `🎉 Focus complete! +${earned} RP earned (${target.title})`
+        actualEarned > 0
+          ? isTr
+            ? `🎉 Odak tamamlandı! +${actualEarned} RP kazandın (${nextDailyRp}/${limit} günlük RP)`
+            : `🎉 Focus complete! +${actualEarned} RP earned (${nextDailyRp}/${limit} daily RP)`
+          : isTr
+          ? `✅ Görev tamamlandı! (Günlük ${limit} RP limitine ulaştın — Pro/Plus ile artırabilirsin)`
+          : `✅ Task complete! (Daily ${limit} RP cap reached — upgrade for more)`
       );
       setTimeout(() => setUpdateMsg(""), 5000);
     } catch (err) {
@@ -1626,7 +1694,7 @@ export default function DashboardPage() {
     return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
   };
 
-    const deleteHabit = (id: number) => {
+  const deleteHabit = (id: number) => {
     const updated = habits.filter((h) => h.id !== id);
     syncHabitsToCloud(updated);
 
@@ -1639,7 +1707,6 @@ export default function DashboardPage() {
       syncTimerToCloud(null);
     }
   };
-
 
   const openEditModal = (habit: any) => {
     setEditingHabit(habit);
@@ -2009,6 +2076,9 @@ export default function DashboardPage() {
                 <span>🔥 {loginStreak}</span>
                 <span className="text-slate-600">|</span>
                 <span>💎 {ritimPoints} RP</span>
+                <span className="text-[10px] text-amber-300/80 font-semibold">
+                  ({dailyRpEarned}/{getDailyRpLimit(userPlan)})
+                </span>
                 <span className="ml-1 bg-amber-500/20 p-1 rounded text-amber-300 flex items-center justify-center">
                   <ShoppingBag className="w-3.5 h-3.5" />
                 </span>
@@ -2398,6 +2468,10 @@ export default function DashboardPage() {
                       <div className="flex justify-between pt-1 border-t border-slate-800">
                         <span className="text-slate-400">{selectedDay} {isTr ? "Günlük Kullanım:" : "Daily Usage:"}</span>
                         <span className="font-bold text-amber-400">{currentDayHabits.length} / {getPlanLimit(userPlan)}</span>
+                      </div>
+                      <div className="flex justify-between pt-1 border-t border-slate-800">
+                        <span className="text-slate-400">{isTr ? "Günlük RP Limiti:" : "Daily RP Cap:"}</span>
+                        <span className="font-bold text-emerald-400">{dailyRpEarned} / {getDailyRpLimit(userPlan)} RP</span>
                       </div>
                     </div>
                     <button
