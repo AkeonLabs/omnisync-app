@@ -137,7 +137,7 @@ export default function DashboardPage() {
   const [ritimPoints, setRitimPoints] = useState<number>(0);
   const [loginStreak, setLoginStreak] = useState<number>(0);
   const [canClaimDaily, setCanClaimDaily] = useState<boolean>(false);
-  const [dailyRewardAmount, setDailyRewardAmount] = useState<number>(20);
+  const [dailyRewardAmount, setDailyRewardAmount] = useState<number>(5);
   const [showDailyModal, setShowDailyModal] = useState<boolean>(false);
 
   // [FIX 4] Madde 14 & 15: Avatar Mağazası (Özel Vektör İkon + Gradyan Çerçeve + Rozet Mührü)
@@ -459,6 +459,11 @@ export default function DashboardPage() {
   const [editTitle, setEditTitle] = useState("");
   const [editStart, setEditStart] = useState("08:00");
   const [editEnd, setEditEnd] = useState("09:00");
+
+  // Odak Zamanlayıcı (Timer) State'leri
+  const [activeTimerHabit, setActiveTimerHabit] = useState<any | null>(null);
+  const [timerRemainingSec, setTimerRemainingSec] = useState<number>(0);
+  const [isTimerRunning, setIsTimerRunning] = useState<boolean>(false);
 
   const saveSettings = async (updates: Record<string, any>) => {
     if (typeof window === "undefined") return;
@@ -887,7 +892,7 @@ export default function DashboardPage() {
 
       if (lastClaim !== todayStr) {
         const nextStreak = lastClaim === yesterdayStr ? metaStreak + 1 : 1;
-                const reward = nextStreak % 7 === 0 ? 20 : 5;
+        const reward = nextStreak % 7 === 0 ? 20 : 5;
         setDailyRewardAmount(reward);
         setCanClaimDaily(true);
         setShowDailyModal(true);
@@ -1301,7 +1306,7 @@ export default function DashboardPage() {
 
     const lastClaim = typeof window !== "undefined" ? localStorage.getItem("omni_last_claim_date") || "" : "";
     const nextStreak = lastClaim === yesterdayStr ? loginStreak + 1 : 1;
-            const reward = nextStreak % 7 === 0 ? 20 : 5;
+    const reward = nextStreak % 7 === 0 ? 20 : 5;
     const nextPoints = ritimPoints + reward;
 
     setRitimPoints(nextPoints);
@@ -1391,36 +1396,98 @@ export default function DashboardPage() {
     router.push(`/${locale}`);
   };
 
-  // Madde 14: Rutin tamamlama puanı ile güncellenmiş toggleHabit
-  const toggleHabit = async (id: number) => {
-    const target = habits.find((h) => h.id === id);
-    if (!target) return;
+  // Görevin saat aralığından dakika cinsinden süreyi bul (Örn: "09:00 - 10:30" -> 90 dk)
+  const getHabitDurationMinutes = (habit: any): number => {
+    if (!habit?.suggestedTime) return 30;
+    const match = String(habit.suggestedTime).replace(/\./g, ":").match(/(\d{2}:\d{2})\s*-\s*(\d{2}:\d{2})/);
+    if (!match) return 30;
+    let diff = parseMin(match[2]) - parseMin(match[1]);
+    if (diff <= 0) diff += 1440;
+    return Math.max(5, Math.min(diff, 240));
+  };
 
-    const nextCompleted = !target.completed;
-    const updated = habits.map((h) => (h.id === id ? { ...h, completed: nextCompleted } : h));
+  // Süreye doğru orantılı RP hesabı (Her 30 dk = 2 RP, 1 saat = 4 RP, min 2 RP)
+  const calculateHabitRp = (habit: any): number => {
+    const minutes = getHabitDurationMinutes(habit);
+    return Math.max(2, Math.round((minutes / 30) * 2));
+  };
+
+  // Zamanlayıcıyı Başlat
+  const startFocusTimer = (habit: any) => {
+    if (habit.completed) return;
+    const totalMinutes = getHabitDurationMinutes(habit);
+    setActiveTimerHabit(habit);
+    setTimerRemainingSec(totalMinutes * 60);
+    setIsTimerRunning(true);
+  };
+
+  // Süre dolunca görevi otomatik tamamla ve RP ver
+  const completeHabitWithReward = async (target: any) => {
+    const earned = calculateHabitRp(target);
+    const updated = habits.map((h) => (h.id === target.id ? { ...h, completed: true } : h));
     syncHabitsToCloud(updated);
 
-    const earned = Math.max(10, Math.min(25, (target.level || 2) * 5));
-    const delta = nextCompleted ? earned : -earned;
-    const nextPoints = Math.max(0, ritimPoints + delta);
-
+    const nextPoints = ritimPoints + earned;
     setRitimPoints(nextPoints);
     if (typeof window !== "undefined") {
       localStorage.setItem("omni_ritim_points", String(nextPoints));
     }
     try {
-      await supabase.auth.updateUser({
-        data: { ritim_points: nextPoints },
-      });
-      if (nextCompleted) {
-        setUpdateMsg(
-          isTr ? `+${earned} RP kazanıldı! (${target.title})` : `+${earned} RP earned! (${target.title})`
-        );
-        setTimeout(() => setUpdateMsg(""), 3000);
-      }
+      await supabase.auth.updateUser({ data: { ritim_points: nextPoints } });
+      setUpdateMsg(
+        isTr
+          ? `🎉 Odak tamamlandı! +${earned} RP kazandın (${target.title})`
+          : `🎉 Focus complete! +${earned} RP earned (${target.title})`
+      );
+      setTimeout(() => setUpdateMsg(""), 5000);
     } catch (err) {
-      console.error("Puan güncelleme hatası:", err);
+      console.error("RP güncelleme hatası:", err);
     }
+    setActiveTimerHabit(null);
+    setIsTimerRunning(false);
+  };
+
+  // Geri Sayım Sayacı
+  useEffect(() => {
+    if (!isTimerRunning || !activeTimerHabit) return;
+
+    if (timerRemainingSec <= 0) {
+      completeHabitWithReward(activeTimerHabit);
+      return;
+    }
+
+    const interval = setInterval(() => {
+      setTimerRemainingSec((prev) => prev - 1);
+    }, 1000);
+
+    return () => clearInterval(interval);
+  }, [isTimerRunning, timerRemainingSec, activeTimerHabit]);
+
+  // Manuel tıklamayı engelle, zamanlayıcıyı açmaya yönlendir
+  const toggleHabit = async (id: number) => {
+    const target = habits.find((h) => h.id === id);
+    if (!target) return;
+
+    if (target.completed) {
+      alert(
+        isTr
+          ? "Zamanlayıcı ile tamamlanan görevler geri alınamaz."
+          : "Timer-verified routines cannot be unchecked."
+      );
+      return;
+    }
+
+    startFocusTimer(target);
+  };
+
+  const formatSeconds = (totalSec: number) => {
+    const hrs = Math.floor(totalSec / 3600);
+    const mins = Math.floor((totalSec % 3600) / 60);
+    const secs = totalSec % 60;
+    if (hrs > 0) {
+      return `${String(hrs).padStart(2, "0")}:${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+    }
+    return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
   };
 
   const deleteHabit = (id: number) => {
@@ -2110,6 +2177,18 @@ export default function DashboardPage() {
                               </div>
                             </div>
                             <div className="flex items-center gap-2 shrink-0 ml-2">
+                              {!habit.completed && (
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    startFocusTimer(habit);
+                                  }}
+                                  className="px-2.5 py-1 bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-400 border border-emerald-500/30 rounded-lg text-xs font-bold transition cursor-pointer whitespace-nowrap"
+                                >
+                                  ⏱️ {isTr ? "Başlat" : "Start"} (+{calculateHabitRp(habit)} RP)
+                                </button>
+                              )}
                               <button
                                 type="button"
                                 onClick={(e) => {
@@ -2323,6 +2402,18 @@ export default function DashboardPage() {
                             </div>
                           </div>
                           <div className="flex items-center gap-2 shrink-0">
+                            {!habit.completed && (
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  startFocusTimer(habit);
+                                }}
+                                className="px-2.5 py-1.5 bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-400 border border-emerald-500/30 rounded-lg text-xs font-bold transition cursor-pointer whitespace-nowrap"
+                              >
+                                ⏱️ {isTr ? "Başlat" : "Start"} (+{calculateHabitRp(habit)} RP)
+                              </button>
+                            )}
                             <button
                               type="button"
                               onClick={() => openEditModal(habit)}
@@ -3653,6 +3744,59 @@ export default function DashboardPage() {
                   </div>
                 );
               })}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {activeTimerHabit && (
+        <div className="fixed inset-0 bg-slate-950/90 backdrop-blur-md flex items-center justify-center p-4 z-50">
+          <div className="bg-slate-900 border border-emerald-500/40 rounded-2xl max-w-sm w-full p-6 shadow-2xl text-center space-y-5">
+            <div>
+              <span className="text-[10px] font-bold uppercase tracking-widest text-emerald-400 bg-emerald-500/10 border border-emerald-500/30 px-3 py-1 rounded-full">
+                {isTr ? "Odak Modu Aktif" : "Focus Mode Active"}
+              </span>
+              <h3 className="text-base font-bold text-white mt-3 truncate">
+                {activeTimerHabit.title}
+              </h3>
+              <p className="text-xs text-slate-400 mt-1">
+                {isTr
+                  ? `Süre dolduğunda +${calculateHabitRp(activeTimerHabit)} RP kazanacaksın`
+                  : `Earn +${calculateHabitRp(activeTimerHabit)} RP when finished`}
+              </p>
+            </div>
+
+            <div className="p-6 bg-slate-950 border border-slate-800 rounded-2xl">
+              <div className="text-5xl font-black font-mono text-emerald-400 tracking-wider">
+                {formatSeconds(timerRemainingSec)}
+              </div>
+              <div className="text-[11px] text-slate-500 mt-2">
+                {getHabitDurationMinutes(activeTimerHabit)} {isTr ? "dakikalık oturum" : "min session"}
+              </div>
+            </div>
+
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => setIsTimerRunning(!isTimerRunning)}
+                className="flex-1 py-2.5 bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold text-xs rounded-xl cursor-pointer transition"
+              >
+                {isTimerRunning
+                  ? isTr ? "Duraklat" : "Pause"
+                  : isTr ? "Devam Et" : "Resume"}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  if (confirm(isTr ? "Oturumu iptal edersen RP kazanamazsın. Emin misin?" : "Cancel session without earning RP?")) {
+                    setIsTimerRunning(false);
+                    setActiveTimerHabit(null);
+                  }
+                }}
+                className="flex-1 py-2.5 bg-red-500/15 hover:bg-red-500/25 border border-red-500/30 text-red-400 font-bold text-xs rounded-xl cursor-pointer transition"
+              >
+                {isTr ? "İptal Et" : "Cancel"}
+              </button>
             </div>
           </div>
         </div>
