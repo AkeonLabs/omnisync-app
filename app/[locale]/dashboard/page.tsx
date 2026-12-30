@@ -464,7 +464,7 @@ export default function DashboardPage() {
   const [activeTimerHabit, setActiveTimerHabit] = useState<any | null>(null);
   const [timerRemainingSec, setTimerRemainingSec] = useState<number>(0);
   const [isTimerRunning, setIsTimerRunning] = useState<boolean>(false);
-  const [isTimerMinimized, setIsTimerMinimized] = useState<boolean>(false);
+  const [isTimerMinimized, setIsTimerMinimized] = useState<boolean>(true);
 
   // Bulut (Supabase) + localStorage senkronizasyon yardımcısı
   const syncTimerToCloud = async (payload: any | null) => {
@@ -487,7 +487,7 @@ export default function DashboardPage() {
     }
   };
 
-  // Zamanlayıcıyı sayfa yenilense bile localStorage'dan hızlıca geri yükle
+  // Zamanlayıcıyı sayfa yenilense bile localStorage'dan hızlıca geri yükle (Her açılışta/yenilemede küçülmüş başlasın)
   useEffect(() => {
     if (typeof window === "undefined") return;
     try {
@@ -497,7 +497,7 @@ export default function DashboardPage() {
       if (!saved?.habit) return;
 
       setActiveTimerHabit(saved.habit);
-      setIsTimerMinimized(Boolean(saved.isMinimized));
+      setIsTimerMinimized(true);
 
       if (saved.isRunning && saved.endTime) {
         const remaining = Math.ceil((saved.endTime - Date.now()) / 1000);
@@ -978,11 +978,11 @@ export default function DashboardPage() {
       setOwnedAvatars(Array.isArray(savedOwned) ? savedOwned : []);
       setEquippedAvatar(savedEquipped);
 
-      // Aktif zamanlayıcıyı hesaptan (Supabase) geri yükle
+      // Aktif zamanlayıcıyı hesaptan (Supabase) geri yükle (Buluttan gelince de sağ altta mini bar olarak başlasın)
       const cloudTimer = user.user_metadata?.active_timer;
       if (cloudTimer?.habit) {
         setActiveTimerHabit(cloudTimer.habit);
-        setIsTimerMinimized(Boolean(cloudTimer.isMinimized));
+        setIsTimerMinimized(true);
 
         if (cloudTimer.isRunning && cloudTimer.endTime) {
           const remaining = Math.ceil((cloudTimer.endTime - Date.now()) / 1000);
@@ -1577,7 +1577,7 @@ export default function DashboardPage() {
     }
     setActiveTimerHabit(null);
     setIsTimerRunning(false);
-    setIsTimerMinimized(false);
+    setIsTimerMinimized(true);
     syncTimerToCloud(null);
   };
 
@@ -3944,7 +3944,7 @@ export default function DashboardPage() {
                   if (confirm(isTr ? "Oturumu iptal edersen RP kazanamazsın. Emin misin?" : "Cancel session without earning RP?")) {
                     setIsTimerRunning(false);
                     setActiveTimerHabit(null);
-                    setIsTimerMinimized(false);
+                    setIsTimerMinimized(true);
                     syncTimerToCloud(null);
                   }
                 }}
