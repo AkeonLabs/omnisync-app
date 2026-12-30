@@ -1626,10 +1626,20 @@ export default function DashboardPage() {
     return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
   };
 
-  const deleteHabit = (id: number) => {
+    const deleteHabit = (id: number) => {
     const updated = habits.filter((h) => h.id !== id);
     syncHabitsToCloud(updated);
+
+    // Eğer silinen görev aktif zamanlayıcıda çalışıyorsa sayacı da durdur ve temizle
+    if (activeTimerHabit?.id === id) {
+      setIsTimerRunning(false);
+      setActiveTimerHabit(null);
+      setTimerRemainingSec(0);
+      setIsTimerMinimized(true);
+      syncTimerToCloud(null);
+    }
   };
+
 
   const openEditModal = (habit: any) => {
     setEditingHabit(habit);
