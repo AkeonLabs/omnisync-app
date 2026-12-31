@@ -804,16 +804,30 @@ export default function DashboardPage() {
       const utter = new SpeechSynthesisUtterance(text);
       utter.lang = targetLang;
 
-      const voices = window.speechSynthesis.getVoices();
+            const voices = window.speechSynthesis.getVoices();
+      const langVoices = voices.filter(
+        (v) =>
+          v.lang.toLowerCase() === targetLang.toLowerCase() ||
+          v.lang.toLowerCase().startsWith(isTr ? "tr" : "en")
+      );
+
+      // Öncelik sırası: Natural / Online / Neural / Google sesleri (çok daha insan gibi okur)
       const matchedVoice =
-        voices.find((v) => v.lang.toLowerCase() === targetLang.toLowerCase()) ||
-        voices.find((v) => v.lang.toLowerCase().startsWith(isTr ? "tr" : "en"));
+        langVoices.find((v) => /natural|online|neural|wavenet/i.test(v.name)) ||
+        langVoices.find((v) => /google/i.test(v.name)) ||
+        langVoices.find((v) => /emel|ahmet|samantha|aria|guy|jenny/i.test(v.name)) ||
+        langVoices[0];
 
       if (matchedVoice) {
         utter.voice = matchedVoice;
       }
 
+      // Robotikliği azaltmak için biraz daha sakin ve doğal okuma hızı
+      utter.rate = isTr ? 0.96 : 0.95;
+      utter.pitch = 1.0;
+
       window.speechSynthesis.speak(utter);
+
     } else {
       sendAppNotification(
         isTr ? "Desteklenmiyor" : "Not Supported",
