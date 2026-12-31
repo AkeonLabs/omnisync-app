@@ -3,7 +3,7 @@ name: Akeon QA Bot (Playwright)
 on:
   push:
     branches: [ main ]
-  workflow_dispatch: # İstediğin zaman manuel çalıştırmak için
+  workflow_dispatch:
 
 jobs:
   qa-bot:
@@ -19,10 +19,13 @@ jobs:
           node-version: 20
 
       - name: Playwright kur
-        run: npm install -D @playwright/test && npx playwright install chromium
+        run: |
+          npm install -D @playwright/test
+          npx playwright install chromium
 
       - name: Bot testlerini calistir
-        run: node -e "
+        run: |
+          cat << 'EOF' > bot.js
           const { chromium } = require('playwright');
           (async () => {
             const browser = await chromium.launch();
@@ -49,12 +52,13 @@ jobs:
             await browser.close();
 
             if (errors.length > 0) {
-              console.error('BULUNAN HATALAR:\\n' + errors.join('\\n'));
+              console.error('BULUNAN HATALAR:\n' + errors.join('\n'));
               process.exit(1);
             }
             console.log('Hicbir kritik hata bulunamadi!');
           })();
-        "
+          EOF
+          node bot.js
 
       - name: Ekran goruntulerini yukle
         if: always()
