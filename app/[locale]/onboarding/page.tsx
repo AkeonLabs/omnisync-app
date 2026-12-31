@@ -19,6 +19,8 @@ export default function OnboardingPage() {
   const [lateCaffeine, setLateCaffeine] = useState<boolean | null>(null);
   const [sleepCutoff, setSleepCutoff] = useState<string>("23:00");
   const [chronotype, setChronotype] = useState<string>("balanced");
+  const [hasHrvDevice, setHasHrvDevice] = useState<boolean | null>(null);
+  const [wearableDevice, setWearableDevice] = useState<string>("No wearable");
 
   // Sirkadiyen & Rutin Tercihleri (Dashboard Settings ile birebir uyumlu)
   const [sleepTarget, setSleepTarget] = useState<string>("8.0 Hours");
@@ -33,11 +35,11 @@ export default function OnboardingPage() {
   const [timeLeft, setTimeLeft] = useState<number>(600);
   const [saving, setSaving] = useState<boolean>(false);
 
-  const totalSteps = 10;
+  const totalSteps = 11;
 
-  // 8. adım (AI Analiz) ilerleme simülasyonu
+  // 9. adım (AI Analiz) ilerleme simülasyonu
   useEffect(() => {
-    if (step !== 8) return;
+    if (step !== 9) return;
     setAnalysisProgress(0);
     setAnalysisPhase(1);
 
@@ -57,9 +59,9 @@ export default function OnboardingPage() {
     return () => clearInterval(timer);
   }, [step]);
 
-  // 10. adım (Paywall) geri sayım
+  // 11. adım (Paywall) geri sayım
   useEffect(() => {
-    if (step !== 10) return;
+    if (step !== 11) return;
     const countdown = setInterval(() => {
       setTimeLeft((prev) => (prev > 0 ? prev - 1 : 0));
     }, 1000);
@@ -90,6 +92,7 @@ export default function OnboardingPage() {
         sleepTarget,
         caffeineBuffer,
         timezone,
+        wearableDevice: hasHrvDevice ? wearableDevice : "No wearable",
       };
 
       const metadata = {
@@ -495,8 +498,77 @@ export default function OnboardingPage() {
           </div>
         )}
 
-        {/* ADIM 7: Sosyal Kanıt */}
+        {/* ADIM 7: HRV / Akıllı Saat Sorusu */}
         {step === 7 && (
+          <div className="space-y-6 text-center">
+            <div className="w-16 h-16 mx-auto rounded-2xl bg-cyan-500/10 border border-cyan-500/30 flex items-center justify-center text-3xl">
+              ⌚
+            </div>
+            <div>
+              <h2 className="text-xl font-black text-white">
+                {isTr
+                  ? "HRV ve uyku takibi yapabilen bir akıllı saat veya bilekliğe sahip misin?"
+                  : "Do you own a smartwatch or wearable that tracks HRV & sleep?"}
+              </h2>
+              <p className="text-xs text-slate-400 mt-2">
+                {isTr
+                  ? "Buna göre panelini sadeleştireceğiz. Daha sonra Ayarlar'dan değiştirebilirsin."
+                  : "We'll tailor your dashboard accordingly. You can change this anytime in Settings."}
+              </p>
+            </div>
+
+            {hasHrvDevice !== true ? (
+              <div className="grid grid-cols-1 gap-3 pt-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setHasHrvDevice(true);
+                    setPoints((p) => p + 10);
+                  }}
+                  className="py-4 bg-slate-900 hover:bg-cyan-500/10 border border-slate-800 hover:border-cyan-500/40 rounded-2xl text-sm font-bold text-white transition cursor-pointer"
+                >
+                  {isTr ? "Evet, cihazım var" : "Yes, I have one"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setHasHrvDevice(false);
+                    setWearableDevice("No wearable");
+                    setPoints((p) => p + 10);
+                    setStep(8);
+                  }}
+                  className="py-4 bg-slate-900 hover:bg-slate-800 border border-slate-800 rounded-2xl text-sm font-bold text-slate-300 transition cursor-pointer"
+                >
+                  {isTr ? "Hayır, şu an yok" : "No, not right now"}
+                </button>
+              </div>
+            ) : (
+              <div className="space-y-3 text-left">
+                <p className="text-xs text-cyan-400 font-bold text-center">
+                  {isTr ? "Hangi cihazı kullanıyorsun?" : "Which device do you use?"}
+                </p>
+                <div className="grid grid-cols-2 gap-2.5">
+                  {["Apple Watch", "Garmin", "Wear OS / Galaxy", "Huawei / Band", "Whoop / Oura", "Other"].map((dev) => (
+                    <button
+                      key={dev}
+                      type="button"
+                      onClick={() => {
+                        setWearableDevice(dev);
+                        setStep(8);
+                      }}
+                      className="p-3 bg-slate-900 hover:bg-cyan-500/10 border border-slate-800 hover:border-cyan-500/40 rounded-xl text-xs font-bold text-slate-200 transition cursor-pointer"
+                    >
+                      {dev}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* ADIM 8: Sosyal Kanıt */}
+        {step === 8 && (
           <div className="space-y-6 text-center">
             <div className="text-amber-400 text-2xl tracking-widest">★★★★★</div>
             <h2 className="text-xl font-black text-white">
@@ -513,7 +585,7 @@ export default function OnboardingPage() {
               <div className="text-[11px] font-bold text-cyan-400">— Mert K., OmniSync Pro</div>
             </div>
             <button
-              onClick={() => setStep(8)}
+              onClick={() => setStep(9)}
               className="w-full py-3.5 bg-gradient-to-r from-cyan-500 to-blue-600 text-white font-bold rounded-xl text-sm shadow-lg shadow-cyan-500/20 cursor-pointer"
             >
               {isTr ? "AI Ritim Planımı Oluştur →" : "Build My AI Rhythm Plan →"}
@@ -521,8 +593,8 @@ export default function OnboardingPage() {
           </div>
         )}
 
-        {/* ADIM 8: 3 Aşamalı Etkileşimli AI Analiz Ekranı */}
-        {step === 8 && (
+        {/* ADIM 9: 3 Aşamalı Etkileşimli AI Analiz Ekranı */}
+        {step === 9 && (
           <div className="space-y-6 text-center">
             <div className="relative w-24 h-24 mx-auto flex items-center justify-center">
               <div className="absolute inset-0 rounded-full border-4 border-slate-800" />
@@ -545,7 +617,7 @@ export default function OnboardingPage() {
             </div>
             {analysisProgress === 100 && (
               <button
-                onClick={() => setStep(9)}
+                onClick={() => setStep(10)}
                 className="w-full py-3.5 bg-gradient-to-r from-cyan-500 to-blue-600 text-white font-bold rounded-xl text-sm shadow-lg cursor-pointer"
               >
                 {isTr ? "Analiz Sonucumu Gör →" : "See My Rhythm Score →"}
@@ -554,8 +626,8 @@ export default function OnboardingPage() {
           </div>
         )}
 
-        {/* ADIM 9: Teşhis Skoru (Acı Noktası) */}
-        {step === 9 && (
+        {/* ADIM 10: Teşhis Skoru (Acı Noktası) */}
+        {step === 10 && (
           <div className="space-y-6 text-center">
             <span className="px-3 py-1 bg-red-500/10 border border-red-500/30 text-red-400 rounded-full text-[11px] font-bold uppercase tracking-wider">
               {isTr ? "Ritim Teşhis Sonucu" : "Rhythm Diagnosis"}
@@ -572,7 +644,7 @@ export default function OnboardingPage() {
                 : `With current habits, you're losing focus capacity to poorly timed tasks. OmniSync can boost your efficiency to 85%+ within 4 weeks.`}
             </p>
             <button
-              onClick={() => setStep(10)}
+              onClick={() => setStep(11)}
               className="w-full py-3.5 bg-gradient-to-r from-cyan-500 to-blue-600 text-white font-bold rounded-xl text-sm shadow-lg cursor-pointer"
             >
               {isTr ? "Kişisel Planımı Aç →" : "Unlock My Plan →"}
@@ -580,8 +652,8 @@ export default function OnboardingPage() {
           </div>
         )}
 
-        {/* ADIM 10: Kişiselleştirilmiş Paywall */}
-        {step === 10 && (
+        {/* ADIM 11: Kişiselleştirilmiş Paywall */}
+        {step === 11 && (
           <div className="space-y-5">
             <div className="text-center space-y-1">
               <span className="inline-block px-3 py-1 bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 rounded-full text-[11px] font-mono font-bold">
