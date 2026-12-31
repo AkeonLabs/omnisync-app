@@ -797,9 +797,20 @@ export default function DashboardPage() {
     const fullDayLabel = daysOfWeek.find((d) => d.id === selectedDay)?.label || selectedDay;
     const targetLang = isTr ? "tr-TR" : "en-US";
 
+        const formatSpeechTimeEn = (hhmm: string) => {
+      const [hStr, mStr] = hhmm.split(":");
+      const h = parseInt(hStr, 10);
+      const m = parseInt(mStr, 10);
+      if (isNaN(h) || isNaN(m)) return hhmm;
+      const period = h >= 12 ? "PM" : "AM";
+      const hour12 = h % 12 === 0 ? 12 : h % 12;
+      return m === 0 ? `${hour12} ${period}` : `${hour12}:${String(m).padStart(2, "0")} ${period}`;
+    };
+
     const text = isTr
       ? `Günaydın ${userName}. Bugün ${fullDayLabel} günü için ${count} rutinin var, ${completed} tanesi tamamlandı. Hedef uyku sürene göre önerilen uyku saatin ${recommendedBedTime}, kafein kesme saatin ${recommendedCaffeineCutoff}.`
-      : `Good morning ${userName}. For ${fullDayLabel}, you have ${count} routines, ${completed} completed. Your target bedtime is ${recommendedBedTime} and caffeine cutoff is ${recommendedCaffeineCutoff}.`;
+      : `Good morning ${userName}. For ${fullDayLabel}, you have ${count} routines, ${completed} completed. Your target bedtime is ${formatSpeechTimeEn(recommendedBedTime)} and caffeine cutoff is ${formatSpeechTimeEn(recommendedCaffeineCutoff)}.`;
+
 
     try {
       const { Capacitor } = await import("@capacitor/core");
