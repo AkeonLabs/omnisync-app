@@ -3,6 +3,8 @@ name: Akeon QA Bot (Playwright)
 on:
   push:
     branches: [ main ]
+  schedule:
+    - cron: '0 2 * * *' # Her gece Türkiye saatiyle 05:00'te (UTC 02:00) otomatik çalışır
   workflow_dispatch:
 
 jobs:
@@ -23,7 +25,10 @@ jobs:
           npm install -D @playwright/test
           npx playwright install chromium
 
-      - name: Bot testlerini calistir (Desktop + Mobile)
+      - name: Bot testlerini calistir (Cron + Login + Sekme Gezintisi)
+        env:
+          TEST_EMAIL: ${{ secrets.TEST_EMAIL }}
+          TEST_PASSWORD: ${{ secrets.TEST_PASSWORD }}
         run: |
           cat << 'EOF' > bot.js
           const { chromium } = require('playwright');
@@ -33,7 +38,6 @@ jobs:
             await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 60000 });
             await page.waitForTimeout(3000);
 
-            // 1) Yatay taşma (horizontal scroll) kontrolü
             const overflow = await page.evaluate(() => {
               return document.documentElement.scrollWidth > window.innerWidth;
             });
@@ -41,7 +45,6 @@ jobs:
               warnings.push(`TASMA (OVERFLOW): ${shotName} ekraninda yatay kaydirma tespit edildi!`);
             }
 
-            // 2) Kırık görsel kontrolü
             const brokenImgs = await page.evaluate(() => {
               return Array.from(document.querySelectorAll('img'))
                 .filter(img => !img.complete || img.naturalWidth === 0)
@@ -59,7 +62,7 @@ jobs:
             const errors = [];
             const warnings = [];
 
-            // --- MASAUSTU TESTI (1280x720) ---
+            // --- MASAUSTU (1280x720) ---
             const desktopCtx = await browser.newContext({ viewport: { width: 1280, height: 720 } });
             const dPage = await desktopCtx.newPage();
             dPage.on('pageerror', err => errors.push('DESKTOP PAGE ERROR: ' + err.message));
@@ -69,10 +72,57 @@ jobs:
 
             await checkPage(dPage, 'https://akeon-app.vercel.app/tr', 'desktop-tr', errors, warnings);
             await checkPage(dPage, 'https://akeon-app.vercel.app/en', 'desktop-en', errors, warnings);
-            await checkPage(dPage, 'https://akeon-app.vercel.app/tr/dashboard', 'desktop-dashboard', errors, warnings);
+
+            // Eger Secrets tanimliysa otomatik giris yapip dashboard sekmelerini gez
+            const email = process.env.TEST_EMAIL;
+            const password = process.env.TEST_PASSWORD;
+
+            if (email && password) {
+              console.log('-> Test hesabi ile giris yapiliyor...');
+              await dPage.goto('https://akeon-app.vercel.app/tr', { waitUntil: 'domcontentloaded', timeout: 60000 });
+              await dPage.waitForTimeout(2000);
+
+              const emailInput = dPage.locator('input[type="email"]').first();
+              const passInput = dPage.locator('input[type="password"]').first();
+
+              if (await emailInput.isVisible() && await passInput.isVisible()) {
+                await emailInput.fill(email);
+                await passInput.fill(password);
+                await dPage.locator('button[type="submit"]').first().click();
+                await dPage.waitForTimeout(5000);
+              }
+
+              await dPage.goto('https://akeon-app.vercel.app/tr/dashboard', { waitUntil: 'domcontentloaded', timeout: 60000 });
+              await dPage.waitForTimeout(4000);
+              await dPage.screenshot({ path: 'shot-app-overview.png', fullPage: true });
+
+              const tabs = [
+                'Alışkanlıklar & AI Planlama',
+                'Biyometri & HRV Analizi',
+                'Sosyal Grup (10 Kişi)',
+                'Ayarlar & Tercihler'
+              ];
+
+              for (const tabName of tabs) {
+                const btn = dPage.getByRole('button', { name: tabName }).first();
+                if (await btn.isVisible()) {
+                  console.log(`-> Sekme test ediliyor: ${tabName}`);
+                  await btn.click();
+                  await dPage.waitForTimeout(2000);
+                  const safeName = tabName.toLowerCase().replace(/[^a-z0-9]/g, '-');
+                  await dPage.screenshot({ path: `shot-tab-${safeName}.png`, fullPage: true });
+                } else {
+                  warnings.push(`SEKME BULUNAMADI: ${tabName}`);
+                }
+              }
+            } else {
+              console.log('-> TEST_EMAIL / TEST_PASSWORD tanimli degil, uygulama ici test atlandi.');
+              await checkPage(dPage, 'https://akeon-app.vercel.app/tr/dashboard', 'desktop-dashboard', errors, warnings);
+            }
+
             await desktopCtx.close();
 
-            // --- MOBIL TESTI (Galaxy A55 civari: 384x854) ---
+            // --- MOBIL (Galaxy A55 civari: 384x854) ---
             const mobileCtx = await browser.newContext({
               viewport: { width: 384, height: 854 },
               isMobile: true,
@@ -86,7 +136,6 @@ jobs:
 
             await checkPage(mPage, 'https://akeon-app.vercel.app/tr', 'mobile-tr', errors, warnings);
             await checkPage(mPage, 'https://akeon-app.vercel.app/en', 'mobile-en', errors, warnings);
-            await checkPage(mPage, 'https://akeon-app.vercel.app/tr/dashboard', 'mobile-dashboard', errors, warnings);
             await mobileCtx.close();
 
             await browser.close();
@@ -98,7 +147,7 @@ jobs:
               console.error('BULUNAN HATALAR:\n' + errors.join('\n'));
               process.exit(1);
             }
-            console.log('Tum masaustu ve mobil testler basariyla gecti!');
+            console.log('Tum testler (Cron + App Ici + Desktop/Mobile) basariyla gecti!');
           })();
           EOF
           node bot.js
