@@ -1950,6 +1950,9 @@ export default function DashboardPage() {
       const result: any = await generateGeminiPlan(cleanTitle, userPlan);
 
       if (result?.success && result?.data) {
+                if (result.data.isValidTask === false) {
+          isRejectedInvalid = true;
+        }
         if (result.data.timeSlot) {
           finalTimeSlot = result.data.timeSlot.replace(/\./g, ":");
         }
