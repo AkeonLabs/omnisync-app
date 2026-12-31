@@ -1,0 +1,64 @@
+name: Akeon QA Bot (Playwright)
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch: # İstediğin zaman manuel çalıştırmak için
+
+jobs:
+  qa-bot:
+    timeout-minutes: 10
+    runs-on: ubuntu-latest
+    steps:
+      - name: Repo indir
+        uses: actions/checkout@v4
+
+      - name: Node.js kur
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Playwright kur
+        run: npm install -D @playwright/test && npx playwright install chromium
+
+      - name: Bot testlerini calistir
+        run: node -e "
+          const { chromium } = require('playwright');
+          (async () => {
+            const browser = await chromium.launch();
+            const page = await browser.newPage();
+            const errors = [];
+
+            page.on('pageerror', err => errors.push('PAGE ERROR: ' + err.message));
+            page.on('console', msg => {
+              if (msg.type() === 'error') errors.push('CONSOLE ERROR: ' + msg.text());
+            });
+
+            console.log('1) Ana sayfa (TR) aciliyor...');
+            await page.goto('https://akeon-app.vercel.app/tr', { waitUntil: 'networkidle' });
+            await page.screenshot({ path: 'shot-tr-home.png', fullPage: true });
+
+            console.log('2) Ana sayfa (EN) aciliyor...');
+            await page.goto('https://akeon-app.vercel.app/en', { waitUntil: 'networkidle' });
+            await page.screenshot({ path: 'shot-en-home.png', fullPage: true });
+
+            console.log('3) Dashboard yonlendirme kontrolu...');
+            await page.goto('https://akeon-app.vercel.app/tr/dashboard', { waitUntil: 'networkidle' });
+            await page.screenshot({ path: 'shot-dashboard.png', fullPage: true });
+
+            await browser.close();
+
+            if (errors.length > 0) {
+              console.error('BULUNAN HATALAR:\\n' + errors.join('\\n'));
+              process.exit(1);
+            }
+            console.log('Hicbir kritik hata bulunamadi!');
+          })();
+        "
+
+      - name: Ekran goruntulerini yukle
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: akeon-bot-screenshots
+          path: shot-*.png
