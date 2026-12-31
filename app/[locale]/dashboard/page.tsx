@@ -645,6 +645,7 @@ export default function DashboardPage() {
 
   const [isAutoFocusActive, setIsAutoFocusActive] = useState(false);
 
+  // 1. Düzeltme: checkActiveRoutine (Saat dilimi + erken bitirme koruması)
   useEffect(() => {
     if (!autoFocusSync) {
       setIsAutoFocusActive(false);
@@ -653,9 +654,16 @@ export default function DashboardPage() {
 
     const checkActiveRoutine = () => {
       const now = new Date();
+      let tzNow = now;
+      try {
+        tzNow = new Date(now.toLocaleString("en-US", { timeZone: timezone }));
+      } catch {
+        tzNow = now;
+      }
+
       const dayMap = [6, 0, 1, 2, 3, 4, 5];
-      const todayId = daysOfWeek[dayMap[now.getDay()]]?.id;
-      const currentMinutes = now.getHours() * 60 + now.getMinutes();
+      const todayId = daysOfWeek[dayMap[tzNow.getDay()]]?.id;
+      const currentMinutes = tzNow.getHours() * 60 + tzNow.getMinutes();
 
       const activeHabit = habits.find((h: any) => {
         if (h.completed || h.day !== todayId || !h.suggestedTime) return false;
@@ -672,22 +680,18 @@ export default function DashboardPage() {
 
       setIsAutoFocusActive(Boolean(activeHabit));
 
-      // Süresi geçmiş ama hâlâ aktif kalan zamanlayıcıyı otomatik bitir + bildirim ver
-      if (activeTimerHabit && activeTimerHabit.day === todayId && activeTimerHabit.suggestedTime) {
-        const formatted = String(activeTimerHabit.suggestedTime).replace(/\./g, ":");
-        const match = formatted.match(/(\d{2}:\d{2})\s*-\s*(\d{2}:\d{2})/);
-        if (match) {
-          let startMin = parseMin(match[1]);
-          let endMin = parseMin(match[2]);
-          if (startMin >= endMin) endMin += 1440;
-          if (currentMinutes > endMin) {
-            completeHabitWithReward(activeTimerHabit);
-            return;
-          }
-        }
+      // Sadece kalan süre gerçekten bittiyse otomatik tamamla
+      if (
+        activeTimerHabit &&
+        timerRemainingSec <= 0 &&
+        activeTimerHabit.day === todayId &&
+        activeTimerHabit.suggestedTime
+      ) {
+        completeHabitWithReward(activeTimerHabit);
+        return;
       }
 
-      // Rutin saati geldiyse ve şu an başka bir sayaç çalışmıyorsa otomatik başlat (mini bar olarak) + bildirim ver
+      // Rutin saati geldiyse ve başka sayaç çalışmıyorsa otomatik başlat (mini bar)
       if (activeHabit && !activeTimerHabit) {
         const match = String(activeHabit.suggestedTime).replace(/\./g, ":").match(/(\d{2}:\d{2})\s*-\s*(\d{2}:\d{2})/);
         if (match) {
@@ -704,10 +708,10 @@ export default function DashboardPage() {
             endTime: Date.now() + remainingSec * 1000,
           };
 
-          setActiveTimerHabit(activeHabit);
           setTimerRemainingSec(remainingSec);
-          setIsTimerRunning(true);
           setIsTimerMinimized(true);
+          setIsTimerRunning(true);
+          setActiveTimerHabit(activeHabit);
           syncTimerToCloud(payload);
 
           sendAppNotification(
@@ -723,7 +727,7 @@ export default function DashboardPage() {
     checkActiveRoutine();
     const interval = setInterval(checkActiveRoutine, 60000);
     return () => clearInterval(interval);
-  }, [autoFocusSync, habits, activeTimerHabit]);
+  }, [autoFocusSync, habits, activeTimerHabit, timerRemainingSec, timezone]);
 
   const getBurnoutStatus = () => {
     const validDays = hrvHistory.filter((d) => d.hrvMs != null);
@@ -1599,7 +1603,7 @@ export default function DashboardPage() {
     router.push(`/${locale}`);
   };
 
-  // Görevin saat aralığından dakika cinsinden süreyi bul (4 saat sınırı kaldırıldı, 24 saate kadar destekler)
+  // Görevin saat aralığından dakika cinsinden süreyi bul
   const getHabitDurationMinutes = (habit: any): number => {
     if (!habit?.suggestedTime) return 30;
     const match = String(habit.suggestedTime).replace(/\./g, ":").match(/(\d{2}:\d{2})\s*-\s*(\d{2}:\d{2})/);
@@ -1609,7 +1613,7 @@ export default function DashboardPage() {
     return Math.max(5, Math.min(diff, 1440));
   };
 
-  // Süreye doğru orantılı ham RP hesabı (Her 30 dk = 2 RP, 1 saat = 4 RP, min 2 RP)
+  // Süreye doğru orantılı ham RP hesabı
   const calculateHabitRp = (habit: any): number => {
     const minutes = getHabitDurationMinutes(habit);
     return Math.max(2, Math.round((minutes / 30) * 2));
@@ -1623,7 +1627,7 @@ export default function DashboardPage() {
     return Math.min(raw, remaining);
   };
 
-  // Zamanlayıcıyı Başlat (Sıfırlama korumalı + bulut kayıtlı)
+  // 2. Düzeltme: startFocusTimer (Sıfırlama korumalı başlatma sırası)
   const startFocusTimer = (habit: any) => {
     if (habit.completed) return;
 
@@ -1649,7 +1653,7 @@ export default function DashboardPage() {
     }
 
     const totalMinutes = getHabitDurationMinutes(habit);
-    const totalSec = totalMinutes * 60;
+    const totalSec = Math.max(60, totalMinutes * 60);
     const payload = {
       habit,
       isRunning: true,
@@ -1658,10 +1662,10 @@ export default function DashboardPage() {
       endTime: Date.now() + totalSec * 1000,
     };
 
-    setActiveTimerHabit(habit);
     setTimerRemainingSec(totalSec);
-    setIsTimerRunning(true);
     setIsTimerMinimized(false);
+    setIsTimerRunning(true);
+    setActiveTimerHabit(habit);
     syncTimerToCloud(payload);
   };
 
@@ -1679,7 +1683,7 @@ export default function DashboardPage() {
     });
   };
 
-  // Süre dolunca görevi otomatik tamamla ve günlük RP limitine göre ödül + bildirim ver
+  // 4. Düzeltme: completeHabitWithReward (Plus üyeye yükseltme önerisini gizleme)
   const completeHabitWithReward = async (target: any) => {
     const todayKey = new Date().toISOString().slice(0, 10);
     const limit = getDailyRpLimit(userPlan);
@@ -1715,7 +1719,11 @@ export default function DashboardPage() {
             ? `"${target.title}" bitti! +${actualEarned} RP kazandın (${nextDailyRp}/${limit} günlük RP)`
             : `"${target.title}" finished! +${actualEarned} RP earned (${nextDailyRp}/${limit} daily RP)`
           : isTr
-          ? `"${target.title}" bitti! (Günlük ${limit} RP limitine ulaştın — Pro/Plus ile artırabilirsin)`
+          ? userPlan === "plus"
+            ? `"${target.title}" bitti! (Bugünkü ${limit} RP limitine ulaştın)`
+            : `"${target.title}" bitti! (Günlük ${limit} RP limitine ulaştın — Pro/Plus ile artırabilirsin)`
+          : userPlan === "plus"
+          ? `"${target.title}" finished! (Daily ${limit} RP cap reached)`
           : `"${target.title}" finished! (Daily ${limit} RP cap reached — upgrade for more)`
       );
     } catch (err) {
@@ -1727,28 +1735,31 @@ export default function DashboardPage() {
     syncTimerToCloud(null);
   };
 
-  // Geri Sayım Sayacı
+  // 3. Düzeltme: Geri Sayım Sayacı (Erken bitirme engeli)
   useEffect(() => {
     if (!isTimerRunning || !activeTimerHabit) return;
 
-    if (timerRemainingSec <= 0) {
-      completeHabitWithReward(activeTimerHabit);
-      return;
-    }
-
     const interval = setInterval(() => {
-      setTimerRemainingSec((prev) => prev - 1);
+      setTimerRemainingSec((prev) => {
+        if (prev <= 1) {
+          completeHabitWithReward(activeTimerHabit);
+          return 0;
+        }
+        return prev - 1;
+      });
     }, 1000);
 
     return () => clearInterval(interval);
-  }, [isTimerRunning, timerRemainingSec, activeTimerHabit]);
+  }, [isTimerRunning, activeTimerHabit]);
 
+  // 5. Düzeltme: toggleHabit (Beyaz alert() yerine uygulama içi bildirim)
   const toggleHabit = async (id: number) => {
     const target = habits.find((h) => h.id === id);
     if (!target) return;
 
     if (target.completed) {
-      alert(
+      sendAppNotification(
+        isTr ? "🔒 Kilitli Görev" : "🔒 Locked Routine",
         isTr
           ? "Zamanlayıcı ile tamamlanan görevler geri alınamaz."
           : "Timer-verified routines cannot be unchecked."
@@ -1856,6 +1867,7 @@ export default function DashboardPage() {
     return `${startStr} - ${endStr}`;
   };
 
+  // 6. Düzeltme: Anlamsız metin girildiğinde AI'ın görevi listeye eklemeden reddetmesi
   const handleAddHabitAl = async (e: React.FormEvent) => {
     e.preventDefault();
     const cleanTitle = newHabitTitle.trim().slice(0, 50);
@@ -1867,7 +1879,8 @@ export default function DashboardPage() {
     const selectedIndex = daysOfWeek.findIndex((d) => d.id === selectedDay);
 
     if (selectedIndex < todayIndex) {
-      alert(
+      sendAppNotification(
+        isTr ? "⚠️ Geçersiz Gün" : "⚠️ Past Day",
         isTr
           ? "Haftanın geçmiş günlerine yeni rutin eklenemez."
           : "You cannot add new routines to past days of the week."
@@ -1877,7 +1890,8 @@ export default function DashboardPage() {
 
     const maxAllowed = getPlanLimit(userPlan);
     if (currentDayHabits.length >= maxAllowed) {
-      alert(
+      sendAppNotification(
+        isTr ? "⚠️ Günlük Limit Dolu" : "⚠️ Daily Limit Reached",
         isTr
           ? `${selectedDay} günü için ${userPlan.toUpperCase()} planında en fazla ${maxAllowed} adet rutin ekleyebilirsiniz.`
           : `Maximum ${maxAllowed} routines allowed per day for ${userPlan.toUpperCase()} plan.`
@@ -1899,6 +1913,7 @@ export default function DashboardPage() {
 
     let finalTimeSlot = "";
     let generatedTaskTip = "";
+    let isRejectedInvalid = false;
 
     try {
       const result: any = await generateGeminiPlan(cleanTitle, userPlan);
@@ -1917,57 +1932,75 @@ export default function DashboardPage() {
       }
     } catch (err) {
       console.error("AI Akıllı Analiz hatası:", err);
-    } finally {
-      if (finalTimeSlot && detectedDuration) {
-        const match = finalTimeSlot.match(/(\d{2}:\d{2})\s*-\s*(\d{2}:\d{2})/);
-        if (match) {
-          const startMin = parseMin(match[1]);
-          finalTimeSlot = `${formatTimeMinutes(startMin)} - ${formatTimeMinutes(startMin + detectedDuration)}`;
-        }
-      }
-
-      if (!generatedTaskTip || !generatedTaskTip.trim()) {
-        generatedTaskTip = isSleepTask
-          ? isTr
-            ? "Uykudan 1 saat önce ekran ışığını azaltıp odayı serin tutmak derin uyku kaliteni artırır."
-            : "Dim screens 1 hour before bed and keep the room cool for deeper sleep."
-          : isSportsTask
-          ? isTr
-            ? "İlk 5 dakikayı ısınmaya ayırıp egzersiz sonrası bol su tüketmeyi unutma."
-            : "Spend the first 5 minutes warming up and hydrate well afterward."
-          : isTr
-          ? "Başlamadan önce telefonunu sessize alıp sadece bu göreve odaklan."
-          : "Silence notifications before starting and focus solely on this task.";
-      }
-
-      if (finalTimeSlot) {
-        const match = finalTimeSlot.match(/(\d{2}:\d{2})\s*-\s*(\d{2}:\d{2})/);
-        if (match && checkTimeOverlap(parseMin(match[1]), parseMin(match[2]), currentDayHabits)) {
-          finalTimeSlot = "";
-        }
-      }
-
-      if (!finalTimeSlot) {
-        const durationMinutes = detectedDuration || (isSleepTask ? Math.round(sleepHoursNum * 60) : 60);
-        finalTimeSlot = findAvailableSlot(durationMinutes, isSleepTask);
-      }
-
-      const newHabitObj = {
-        id: Date.now(),
-        day: selectedDay,
-        title: cleanTitle,
-        category: inferredCategory,
-        level: inferredLevel,
-        suggestedTime: finalTimeSlot,
-        taskTip: generatedTaskTip,
-        completed: false,
-        isManual: false,
-      };
-
-      syncHabitsToCloud([...habits, newHabitObj]);
-      setNewHabitTitle("");
-      setAiScheduling(false);
     }
+
+    // AI yanıtı anlamsız / geçersiz görev uyarısı içeriyorsa listeye ekleme
+    const invalidPattern = /(anlamsız|geçersiz metin|geçerli bir görev|anlaşılamadı|meaningless|invalid task|nonsense)/i;
+    if (generatedTaskTip && invalidPattern.test(generatedTaskTip)) {
+      isRejectedInvalid = true;
+    }
+
+    if (isRejectedInvalid) {
+      sendAppNotification(
+        isTr ? "❌ Geçersiz Görev" : "❌ Invalid Task",
+        generatedTaskTip ||
+          (isTr
+            ? "Lütfen anlamsız metin yerine gerçek bir görev gir."
+            : "Please enter a valid task instead of random text.")
+      );
+      setAiScheduling(false);
+      return;
+    }
+
+    if (finalTimeSlot && detectedDuration) {
+      const match = finalTimeSlot.match(/(\d{2}:\d{2})\s*-\s*(\d{2}:\d{2})/);
+      if (match) {
+        const startMin = parseMin(match[1]);
+        finalTimeSlot = `${formatTimeMinutes(startMin)} - ${formatTimeMinutes(startMin + detectedDuration)}`;
+      }
+    }
+
+    if (!generatedTaskTip || !generatedTaskTip.trim()) {
+      generatedTaskTip = isSleepTask
+        ? isTr
+          ? "Uykudan 1 saat önce ekran ışığını azaltıp odayı serin tutmak derin uyku kaliteni artırır."
+          : "Dim screens 1 hour before bed and keep the room cool for deeper sleep."
+        : isSportsTask
+        ? isTr
+          ? "İlk 5 dakikayı ısınmaya ayırıp egzersiz sonrası bol su tüketmeyi unutma."
+          : "Spend the first 5 minutes warming up and hydrate well afterward."
+        : isTr
+        ? "Başlamadan önce telefonunu sessize alıp sadece bu göreve odaklan."
+        : "Silence notifications before starting and focus solely on this task.";
+    }
+
+    if (finalTimeSlot) {
+      const match = finalTimeSlot.match(/(\d{2}:\d{2})\s*-\s*(\d{2}:\d{2})/);
+      if (match && checkTimeOverlap(parseMin(match[1]), parseMin(match[2]), currentDayHabits)) {
+        finalTimeSlot = "";
+      }
+    }
+
+    if (!finalTimeSlot) {
+      const durationMinutes = detectedDuration || (isSleepTask ? Math.round(sleepHoursNum * 60) : 60);
+      finalTimeSlot = findAvailableSlot(durationMinutes, isSleepTask);
+    }
+
+    const newHabitObj = {
+      id: Date.now(),
+      day: selectedDay,
+      title: cleanTitle,
+      category: inferredCategory,
+      level: inferredLevel,
+      suggestedTime: finalTimeSlot,
+      taskTip: generatedTaskTip,
+      completed: false,
+      isManual: false,
+    };
+
+    syncHabitsToCloud([...habits, newHabitObj]);
+    setNewHabitTitle("");
+    setAiScheduling(false);
   };
 
   const activeShopAvatar = avatarShopItems.find((a) => a.id === equippedAvatar);
