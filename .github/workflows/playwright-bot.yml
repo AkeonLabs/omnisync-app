@@ -95,9 +95,14 @@ jobs:
               await dPage.goto('https://akeon-app.vercel.app/tr/dashboard', { waitUntil: 'domcontentloaded', timeout: 60000 });
               await dPage.waitForTimeout(4000);
 
-              // Dashboard'da acik bir modal/popup varsa Escape ile kapatmayi dene
-              await dPage.keyboard.press('Escape');
-              await dPage.waitForTimeout(1000);
+              // Günlük Giriş Ödülü penceresi çıkarsa "Ödülü Al" butonuna tıkla
+              const claimBtn = dPage.getByRole('button', { name: 'Ödülü Al' }).first();
+              if (await claimBtn.isVisible().catch(() => false)) {
+                console.log('-> Gunluk Giris Odulu penceresi bulundu, "Ödülü Al" tiklaniyor...');
+                await claimBtn.click();
+                await dPage.waitForTimeout(2000);
+              }
+
               await dPage.screenshot({ path: 'shot-app-overview.png', fullPage: true });
 
               const tabs = [
