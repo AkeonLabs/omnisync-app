@@ -93,6 +93,14 @@ export default function DashboardPage() {
     plusF5: isTr ? "Dışa aktarılabilir HRV & Sağlık PDF Raporları" : "Exportable HRV & Health PDF Reports",
   };
 
+  const formatCategory = (cat: string) => {
+    if (isTr) return cat;
+    if (cat === "Verimlilik") return "Productivity";
+    if (cat === "Spor") return "Sports";
+    if (cat === "Sağlık") return "Health";
+    return cat;
+  };
+
   const timezoneOptions = [
     { value: "Europe/Istanbul", label: isTr ? "İstanbul, Türkiye" : "Istanbul, Turkey" },
     { value: "Europe/Berlin", label: isTr ? "Berlin, Almanya" : "Berlin, Germany" },
@@ -130,6 +138,7 @@ export default function DashboardPage() {
 
   const [currentDateTime, setCurrentDateTime] = useState<string>("");
   const [selectedDay, setSelectedDay] = useState<string>("Pzt");
+  const selectedDayShort = daysOfWeek.find((d) => d.id === selectedDay)?.short || selectedDay;
 
   const [userName, setUserName] = useState<string>("Kullanıcı");
   const [userEmail, setUserEmail] = useState<string>("");
@@ -649,7 +658,6 @@ export default function DashboardPage() {
 
   const [isAutoFocusActive, setIsAutoFocusActive] = useState(false);
 
-  // 1. Düzeltme: checkActiveRoutine (Saat dilimi + erken bitirme koruması)
   useEffect(() => {
     if (!autoFocusSync) {
       setIsAutoFocusActive(false);
@@ -684,7 +692,6 @@ export default function DashboardPage() {
 
       setIsAutoFocusActive(Boolean(activeHabit));
 
-      // Sadece kalan süre gerçekten bittiyse otomatik tamamla
       if (
         activeTimerHabit &&
         timerRemainingSec <= 0 &&
@@ -695,7 +702,6 @@ export default function DashboardPage() {
         return;
       }
 
-      // Rutin saati geldiyse ve başka sayaç çalışmıyorsa otomatik başlat (mini bar)
       if (activeHabit && !activeTimerHabit) {
         const match = String(activeHabit.suggestedTime).replace(/\./g, ":").match(/(\d{2}:\d{2})\s*-\s*(\d{2}:\d{2})/);
         if (match) {
@@ -770,7 +776,6 @@ export default function DashboardPage() {
   const recommendedBedTime = formatTimeMinutes(bedTimeMin);
   const recommendedCaffeineCutoff = formatTimeMinutes(caffeineCutoffMin);
 
-  // Sesli Okuma / TTS Durdurma (Android yerel TTS + Web Fallback)
   const handleStopBriefing = async () => {
     try {
       const { Capacitor } = await import("@capacitor/core");
@@ -788,7 +793,6 @@ export default function DashboardPage() {
     setIsSpeakingBriefing(false);
   };
 
-  // Sesli Okuma / TTS (Android yerel TTS + Web Fallback)
   const handleSpeakBriefing = async () => {
     if (isSpeakingBriefing) {
       await handleStopBriefing();
@@ -1129,7 +1133,6 @@ export default function DashboardPage() {
         if (savedHabits) setHabits(JSON.parse(savedHabits));
       }
 
-      // Madde 13: Puan & Streak verisini yükle
       const metaPoints = Number(
         user.user_metadata?.ritim_points ??
           (typeof window !== "undefined" ? localStorage.getItem("omni_ritim_points") : 0) ??
@@ -1163,7 +1166,6 @@ export default function DashboardPage() {
           : 0;
       setDailyRpEarned(savedDailyRp);
 
-      // Günlük görev ekleme sayacını yükle (silinen görevler kotadan düşmez)
       const savedAddedDate =
         user.user_metadata?.daily_added_date ||
         (typeof window !== "undefined" ? localStorage.getItem("omni_daily_added_date") : "") ||
@@ -1192,7 +1194,6 @@ export default function DashboardPage() {
         setCanClaimDaily(false);
       }
 
-      // Madde 15: Avatar Mağazası verilerini yükle
       const savedOwned =
         user.user_metadata?.owned_avatars ||
         (typeof window !== "undefined" ? JSON.parse(localStorage.getItem("omni_owned_avatars") || "[]") : []);
@@ -1203,7 +1204,6 @@ export default function DashboardPage() {
       setOwnedAvatars(Array.isArray(savedOwned) ? savedOwned : []);
       setEquippedAvatar(savedEquipped);
 
-      // Aktif zamanlayıcıyı sadece ilk yüklemede veya zaten açık değilse buluttan geri yükle
       const cloudTimer = user.user_metadata?.active_timer;
       if (cloudTimer?.habit) {
         setActiveTimerHabit((prev: any) => {
@@ -1607,7 +1607,6 @@ export default function DashboardPage() {
     }
   };
 
-  // Madde 13: Günlük Giriş Ödülü Alma Fonksiyonu
   const handleClaimDailyReward = async () => {
     const todayStr = new Date().toISOString().slice(0, 10);
     const yesterday = new Date();
@@ -1649,7 +1648,6 @@ export default function DashboardPage() {
     }
   };
 
-  // Madde 15: Avatar Satın Alma / Kuşanma
   const handleBuyOrEquipAvatar = async (item: { id: string; price: number; name: string }) => {
     if (ownedAvatars.includes(item.id)) {
       setEquippedAvatar(item.id);
@@ -1706,7 +1704,6 @@ export default function DashboardPage() {
     router.push(`/${locale}`);
   };
 
-  // Görevin saat aralığından dakika cinsinden süreyi bul
   const getHabitDurationMinutes = (habit: any): number => {
     if (!habit?.suggestedTime) return 30;
     const match = String(habit.suggestedTime).replace(/\./g, ":").match(/(\d{2}:\d{2})\s*-\s*(\d{2}:\d{2})/);
@@ -1716,13 +1713,11 @@ export default function DashboardPage() {
     return Math.max(5, Math.min(diff, 1440));
   };
 
-  // Süreye doğru orantılı ham RP hesabı
   const calculateHabitRp = (habit: any): number => {
     const minutes = getHabitDurationMinutes(habit);
     return Math.max(2, Math.round((minutes / 30) * 2));
   };
 
-  // Günlük RP limitini aşmayacak şekilde GERÇEKTE kazanılacak RP
   const getEffectiveHabitRp = (habit: any): number => {
     const raw = calculateHabitRp(habit);
     const limit = getDailyRpLimit(userPlan);
@@ -1730,7 +1725,6 @@ export default function DashboardPage() {
     return Math.min(raw, remaining);
   };
 
-  // 2. Düzeltme: startFocusTimer (Sıfırlama korumalı başlatma sırası)
   const startFocusTimer = (habit: any) => {
     if (habit.completed) return;
 
@@ -1772,7 +1766,6 @@ export default function DashboardPage() {
     syncTimerToCloud(payload);
   };
 
-  // Duraklat / Devam Et (Bulut senkronlu)
   const handleToggleTimerRun = () => {
     if (!activeTimerHabit) return;
     const nextRunning = !isTimerRunning;
@@ -1786,7 +1779,6 @@ export default function DashboardPage() {
     });
   };
 
-  // 4. Düzeltme: completeHabitWithReward (Plus üyeye yükseltme önerisini gizleme)
   const completeHabitWithReward = async (target: any) => {
     const todayKey = new Date().toISOString().slice(0, 10);
     const limit = getDailyRpLimit(userPlan);
@@ -1838,7 +1830,6 @@ export default function DashboardPage() {
     syncTimerToCloud(null);
   };
 
-  // 3. Düzeltme: Geri Sayım Sayacı (Erken bitirme engeli)
   useEffect(() => {
     if (!isTimerRunning || !activeTimerHabit) return;
 
@@ -1855,7 +1846,6 @@ export default function DashboardPage() {
     return () => clearInterval(interval);
   }, [isTimerRunning, activeTimerHabit]);
 
-  // 5. Düzeltme: toggleHabit (Beyaz alert() yerine uygulama içi bildirim)
   const toggleHabit = async (id: number) => {
     const target = habits.find((h) => h.id === id);
     if (!target) return;
@@ -1974,7 +1964,35 @@ export default function DashboardPage() {
     return `${startStr} - ${endStr}`;
   };
 
-  // 6. Düzeltme: Sohbet/görev dışı metinleri reddetme + bugünün geçmiş saatlerine atama engeli
+  // Klavyeden rastgele basılmış anlamsız metinleri tespit eden hızlı ön filtre
+  const isGibberishTask = (text: string): boolean => {
+    const cleaned = text.trim().toLowerCase();
+    if (cleaned.length < 3) return true;
+
+    const lettersOnly = cleaned.replace(/[^a-zçğıöşü]/gi, "");
+    if (lettersOnly.length < 3) return true;
+
+    // Sesli harf oranı çok düşükse (örn: rtjtyjtyj, tjuymfg, asdfgh)
+    const vowels = lettersOnly.match(/[aeıioöuüy]/gi) || [];
+    const strictVowels = lettersOnly.match(/[aeıioöuü]/gi) || [];
+    if (strictVowels.length === 0) return true;
+    if (lettersOnly.length >= 5 && strictVowels.length / lettersOnly.length < 0.2) return true;
+
+    // Üst üste 4+ sessiz harf (Türkçe/İngilizce doğal kelimelerde nadirdir)
+    if (/[bcçdfgğhjklmnpqrsştvwxz]{5,}/i.test(lettersOnly)) return true;
+
+    // Tek kelimelik ve 2'den fazla aynı harf tekrarı (örn: aaaaa, jjjj)
+    if (/(.)\1{3,}/i.test(lettersOnly)) return true;
+
+    // Tek kelimede çok düşük sesli oranı
+    const words = cleaned.split(/\s+/);
+    if (words.length === 1 && lettersOnly.length >= 6 && vowels.length / lettersOnly.length < 0.25) {
+      return true;
+    }
+
+    return false;
+  };
+
   const handleAddHabitAl = async (e: React.FormEvent) => {
     e.preventDefault();
     const cleanTitle = newHabitTitle.trim().slice(0, 50);
@@ -2005,18 +2023,18 @@ export default function DashboardPage() {
       return;
     }
 
-    // Hızlı ön filtre: selamlaşma, sohbet ve görev dışı ifadeleri AI'a bile gitmeden reddet
+    // Hızlı ön filtre: selamlaşma, sohbet ve rastgele/anlamsız metinleri AI'a bile gitmeden reddet
     const chatOrGreetingPattern = /^(selam|merhaba|naber|nasılsın|nasılsn|iyiyim|iyisindir|inşallah|sa|as|slm|mrb|hey|hi|hello|how are you|günaydın|iyi akşamlar|iyi geceler|gemini|chatgpt|teşekkürler|sağol|tamam|ok|evet|hayır)\b/i;
     const isExplicitGreetingOrChat =
       chatOrGreetingPattern.test(cleanTitle) ||
       /(naber|nasılsın|nasılsn|iyisindir|ne yapıyorsun|sohbet|selam gemini|merhaba gemini)/i.test(cleanTitle);
 
-    if (isExplicitGreetingOrChat) {
+    if (isExplicitGreetingOrChat || isGibberishTask(cleanTitle)) {
       sendAppNotification(
         isTr ? "❌ Geçersiz Görev" : "❌ Invalid Task",
         isTr
-          ? "Lütfen selamlaşma veya sohbet yerine somut bir görev girin (örn: 30 dk kitap okuma)."
-          : "Please enter a concrete task instead of a greeting or chat message."
+          ? "Lütfen anlamsız veya sohbet metni yerine somut bir görev girin (örn: 30 dk kitap okuma)."
+          : "Please enter a valid concrete task instead of random or chat text (e.g., 30 min reading)."
       );
       return;
     }
@@ -2070,7 +2088,6 @@ export default function DashboardPage() {
       console.error("AI Akıllı Analiz hatası:", err);
     }
 
-    // AI yanıtı anlamsız / geçersiz / sohbet uyarısı içeriyorsa listeye ekleme
     const invalidPattern = /(anlamsız|geçersiz metin|geçerli bir görev|anlaşılamadı|sohbet|selamlaşma|görev değil|meaningless|invalid task|nonsense|not a task)/i;
     if (generatedTaskTip && invalidPattern.test(generatedTaskTip)) {
       isRejectedInvalid = true;
@@ -2098,7 +2115,6 @@ export default function DashboardPage() {
       }
     }
 
-    // Güvenlik ağı: Seçili gün BUGÜN ise ve AI geçmiş bir saat döndürdüyse iptal edip ileri kaydır
     if (finalTimeSlot) {
       const match = finalTimeSlot.match(/(\d{2}:\d{2})\s*-\s*(\d{2}:\d{2})/);
       if (match) {
@@ -2449,7 +2465,7 @@ export default function DashboardPage() {
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 <div className="p-5 bg-slate-900/80 border border-slate-800/80 rounded-2xl shadow-lg">
                   <div className="flex justify-between items-center text-slate-400 text-xs font-medium">
-                    <span>{t.completedRoutines} ({selectedDay})</span>
+                    <span>{t.completedRoutines} ({selectedDayShort})</span>
                     <span>✅</span>
                   </div>
                   <div className="text-2xl font-black text-cyan-400 mt-2">
@@ -2540,7 +2556,7 @@ export default function DashboardPage() {
                 <div className="p-4 bg-slate-950 border border-slate-800 rounded-xl space-y-3">
                   <div className="flex justify-between items-center text-xs">
                     <span className="text-slate-400 font-medium">
-                      {isTr ? `Günün Tamamlanma Oranı (${selectedDay})` : `Daily Completion Rate (${selectedDay})`}
+                      {isTr ? `Günün Tamamlanma Oranı (${selectedDayShort})` : `Daily Completion Rate (${selectedDayShort})`}
                     </span>
                     <span className="font-bold text-cyan-400">
                       %{currentDayHabits.length > 0 ? Math.round((currentDayHabits.filter(h => h.completed).length / currentDayHabits.length) * 100) : 0}
@@ -2571,7 +2587,7 @@ export default function DashboardPage() {
 
                 <div className="p-4 bg-slate-950 border border-slate-800 rounded-xl">
                   <h4 className="text-xs font-bold text-slate-300 mb-3 flex items-center gap-1.5">
-                    🕒 {isTr ? `Akıllı Zaman Akışı (${selectedDay})` : `Smart Timeline (${selectedDay})`}
+                    🕒 {isTr ? `Akıllı Zaman Akışı (${selectedDayShort})` : `Smart Timeline (${selectedDayShort})`}
                   </h4>
 
                   {currentDayHabits.length === 0 ? (
@@ -2588,9 +2604,9 @@ export default function DashboardPage() {
                             key={habit.id}
                             className={`p-3 rounded-lg border flex flex-col gap-2 text-xs transition ${habit.completed ? "bg-slate-900/40 border-slate-800 opacity-60" : "bg-slate-900/90 border-slate-800"}`}
                           >
-                            <div className="flex items-center justify-between">
+                            <div className="flex items-center justify-between gap-2">
                               <div className="flex items-center gap-3 min-w-0">
-                                <span className="font-mono font-bold text-amber-400 text-[11px] bg-amber-500/10 px-2 py-0.5 rounded border border-amber-500/20 shrink-0">
+                                <span className="font-mono font-bold text-amber-400 text-[11px] bg-amber-500/10 px-2 py-0.5 rounded border border-amber-500/20 shrink-0 whitespace-nowrap">
                                   {habit.suggestedTime}
                                 </span>
                                 <span className={`font-semibold truncate ${habit.completed ? "line-through text-slate-500" : "text-slate-200"}`}>
@@ -2598,7 +2614,7 @@ export default function DashboardPage() {
                                   {habit.title}
                                 </span>
                               </div>
-                              <span className="text-[10px] font-bold text-cyan-400 bg-cyan-500/10 px-2 py-0.5 rounded border border-cyan-500/20 shrink-0 ml-2">
+                              <span className="text-[10px] font-bold text-cyan-400 bg-cyan-500/10 px-2 py-0.5 rounded border border-cyan-500/20 shrink-0 whitespace-nowrap">
                                 {isTr ? `Sev. ${habit.level}` : `Lvl. ${habit.level}`}
                               </span>
                             </div>
@@ -2627,7 +2643,7 @@ export default function DashboardPage() {
                 <div className="lg:col-span-2 p-6 bg-slate-900/80 border border-slate-800/80 rounded-2xl shadow-lg">
                   <div className="flex items-center justify-between mb-6">
                     <h3 className="text-base font-bold text-white">
-                      {isTr ? "Aktif Rutinleriniz" : "Your Active Routines"} ({selectedDay})
+                      {isTr ? "Aktif Rutinleriniz" : "Your Active Routines"} ({selectedDayShort})
                     </h3>
                     <button onClick={() => setActiveTab("habits")} className="text-xs text-cyan-400 hover:underline font-semibold cursor-pointer">
                       {isTr ? "Tümünü Yönet →" : "Manage All →"}
@@ -2636,7 +2652,7 @@ export default function DashboardPage() {
 
                   {currentDayHabits.length === 0 ? (
                     <div className="text-center py-8 text-slate-500 text-xs border border-dashed border-slate-800 rounded-xl">
-                      {isTr ? `${selectedDay} günü için eklenmiş rutin bulunmuyor.` : "No routines for this day."}
+                      {isTr ? `${selectedDayShort} günü için eklenmiş rutin bulunmuyor.` : "No routines for this day."}
                     </div>
                   ) : (
                     <div className="space-y-3">
@@ -2645,7 +2661,7 @@ export default function DashboardPage() {
                           key={habit.id}
                           className={`p-4 rounded-xl border transition flex flex-col gap-3 ${habit.completed ? "bg-slate-950/60 border-emerald-500/30 text-slate-400" : "bg-slate-950 border-slate-800 hover:border-slate-700 text-slate-200"}`}
                         >
-                          <div className="flex items-center justify-between">
+                          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
                             <div
                               onClick={() => toggleHabit(habit.id)}
                               className="flex items-center gap-3 cursor-pointer flex-1 min-w-0"
@@ -2653,25 +2669,25 @@ export default function DashboardPage() {
                               <div className={`w-5 h-5 rounded-md flex items-center justify-center text-xs font-bold border shrink-0 ${habit.completed ? "bg-emerald-500 border-emerald-400 text-slate-950" : "border-slate-700 bg-slate-900 text-transparent"}`}>
                                 ✓
                               </div>
-                              <div className="min-w-0">
+                              <div className="min-w-0 flex-1">
                                 <div className={`text-xs font-semibold truncate flex items-center gap-1.5 ${habit.completed ? "line-through text-slate-500" : ""}`}>
                                   {habit.isManual && <span className="text-amber-400 text-[10px] font-bold">{isTr ? "[Sabit]" : "[Fixed]"}</span>}
                                   {habit.title}
                                 </div>
-                                <div className="flex flex-wrap gap-2 mt-1">
-                                  <span className="text-[10px] text-slate-400 bg-slate-900 px-2 py-0.5 rounded">
-                                    {habit.category}
+                                <div className="flex flex-wrap gap-2 mt-1.5">
+                                  <span className="text-[10px] text-slate-400 bg-slate-900 px-2 py-0.5 rounded whitespace-nowrap">
+                                    {formatCategory(habit.category)}
                                   </span>
-                                  <span className="text-[10px] text-cyan-400 bg-cyan-500/10 px-2 py-0.5 rounded border border-cyan-500/20 font-bold">
+                                  <span className="text-[10px] text-cyan-400 bg-cyan-500/10 px-2 py-0.5 rounded border border-cyan-500/20 font-bold whitespace-nowrap">
                                     {isTr ? `Beyin Yükü: Sev. ${habit.level}` : `Brain Load: Lvl. ${habit.level}`}
                                   </span>
-                                  <span className="text-[10px] text-amber-400 bg-amber-500/10 px-2 py-0.5 rounded font-mono font-bold">
+                                  <span className="text-[10px] text-amber-400 bg-amber-500/10 px-2 py-0.5 rounded font-mono font-bold whitespace-nowrap">
                                     {isTr ? `Saat: ${habit.suggestedTime}` : `Time: ${habit.suggestedTime}`}
                                   </span>
                                 </div>
                               </div>
                             </div>
-                            <div className="flex items-center gap-2 shrink-0 ml-2">
+                            <div className="flex items-center gap-2 shrink-0 flex-wrap justify-end pl-8 lg:pl-0">
                               {!habit.completed && (
                                 <button
                                   type="button"
@@ -2827,7 +2843,7 @@ export default function DashboardPage() {
                     <span className="text-lg shrink-0">🤖</span>
                     <h3 className="text-base font-bold text-white leading-snug">
                       {t.addHabitTitle}{" "}
-                      <span className="text-cyan-400 whitespace-nowrap">({selectedDay})</span>
+                      <span className="text-cyan-400 whitespace-nowrap">({selectedDayShort})</span>
                     </h3>
                   </div>
                   <span className="text-xs font-bold text-cyan-400 bg-cyan-500/10 px-2.5 py-1 rounded-lg border border-cyan-500/20 whitespace-nowrap shrink-0">
@@ -2854,10 +2870,10 @@ export default function DashboardPage() {
               </div>
 
               <div className="p-6 bg-slate-900/80 border border-slate-800/80 rounded-2xl shadow-lg space-y-4">
-                <h3 className="text-base font-bold text-white">{isTr ? "Aktif Rutinleriniz" : "Your Active Routines"} ({selectedDay})</h3>
+                <h3 className="text-base font-bold text-white">{isTr ? "Aktif Rutinleriniz" : "Your Active Routines"} ({selectedDayShort})</h3>
                 {currentDayHabits.length === 0 ? (
                   <div className="text-center py-6 text-slate-500 text-xs border border-dashed border-slate-800 rounded-xl">
-                    {isTr ? `${selectedDay} günü için aktif rutin bulunmuyor.` : "No active routines for this day."}
+                    {isTr ? `${selectedDayShort} günü için aktif rutin bulunmuyor.` : "No active routines for this day."}
                   </div>
                 ) : (
                   <div className="space-y-3">
@@ -2870,7 +2886,7 @@ export default function DashboardPage() {
                             : "border-slate-800 bg-slate-950"
                         }`}
                       >
-                        <div className="flex items-center justify-between gap-3">
+                        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
                           <div
                             onClick={() => toggleHabit(habit.id)}
                             className="flex items-center gap-3 min-w-0 flex-1 cursor-pointer"
@@ -2893,18 +2909,20 @@ export default function DashboardPage() {
                                 {habit.isManual && <span className="text-amber-400 text-[10px] font-bold">{isTr ? "[Sabit]" : "[Fixed]"}</span>}
                                 {habit.title}
                               </div>
-                              <div className="flex flex-wrap gap-2 mt-1">
-                                <span className="text-[10px] text-slate-400 bg-slate-900 px-2 py-0.5 rounded">{habit.category}</span>
-                                <span className="text-[10px] text-cyan-400 bg-cyan-500/10 px-2 py-0.5 rounded font-bold">
+                              <div className="flex flex-wrap gap-2 mt-1.5">
+                                <span className="text-[10px] text-slate-400 bg-slate-900 px-2 py-0.5 rounded whitespace-nowrap">
+                                  {formatCategory(habit.category)}
+                                </span>
+                                <span className="text-[10px] text-cyan-400 bg-cyan-500/10 px-2 py-0.5 rounded font-bold whitespace-nowrap">
                                   {isTr ? `Beyin Yükü: Sev. ${habit.level}` : `Brain Load: Lvl. ${habit.level}`}
                                 </span>
-                                <span className="text-[10px] text-amber-400 bg-amber-500/10 px-2 py-0.5 rounded font-mono font-bold">
+                                <span className="text-[10px] text-amber-400 bg-amber-500/10 px-2 py-0.5 rounded font-mono font-bold whitespace-nowrap">
                                   {isTr ? `Saat: ${habit.suggestedTime}` : `Time: ${habit.suggestedTime}`}
                                 </span>
                               </div>
                             </div>
                           </div>
-                          <div className="flex items-center gap-2 shrink-0">
+                          <div className="flex items-center gap-2 shrink-0 flex-wrap justify-end pl-8 lg:pl-0">
                             {!habit.completed && (
                               <button
                                 type="button"
@@ -3612,7 +3630,6 @@ export default function DashboardPage() {
                 {isCircadianOpen && (
                   <div className="space-y-6 mt-6 pt-5 border-t border-slate-800/80">
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                      {/* Hedef Uyku Süresi */}
                       <div className="relative">
                         <div className="flex justify-between items-center mb-2">
                           <h4 className="text-xs font-bold text-white">{t.sleepTargetTitle}</h4>
@@ -3653,7 +3670,6 @@ export default function DashboardPage() {
                         )}
                       </div>
 
-                      {/* Kafein Kesme Limiti */}
                       <div className="relative">
                         <div className="flex justify-between items-center mb-2">
                           <h4 className="text-xs font-bold text-white">{t.caffeineTitle}</h4>
@@ -3705,7 +3721,6 @@ export default function DashboardPage() {
                         : `Active Summary: For your ${sleepTarget} goal, recommended bedtime is ${recommendedBedTime} and caffeine cutoff is ${recommendedCaffeineCutoff}.`}
                     </div>
 
-                    {/* Zaman Dilimi (Timezone) */}
                     <div className="relative">
                       <div className="flex justify-between items-center mb-2">
                         <h4 className="text-sm font-bold text-white">{t.timezoneTitle}</h4>
@@ -4272,7 +4287,6 @@ export default function DashboardPage() {
         </div>
       )}
 
-      {/* Geçişli & Modern Avatar & Rozet Mağazası */}
       <div
         className={`fixed inset-0 z-50 flex items-center justify-center p-4 transition-all duration-300 ${
           showShopModal
