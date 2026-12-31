@@ -799,35 +799,52 @@ export default function DashboardPage() {
       return;
     }
 
-    if (typeof window !== "undefined" && "speechSynthesis" in window) {
+        if (typeof window !== "undefined" && "speechSynthesis" in window) {
       window.speechSynthesis.cancel();
-      const utter = new SpeechSynthesisUtterance(text);
-      utter.lang = targetLang;
 
-            const voices = window.speechSynthesis.getVoices();
-      const langVoices = voices.filter(
-        (v) =>
-          v.lang.toLowerCase() === targetLang.toLowerCase() ||
-          v.lang.toLowerCase().startsWith(isTr ? "tr" : "en")
-      );
+      const speakWithBestVoice = () => {
+        const voices = window.speechSynthesis.getVoices();
+        const langVoices = voices.filter(
+          (v) =>
+            v.lang.toLowerCase() === targetLang.toLowerCase() ||
+            v.lang.toLowerCase().startsWith(isTr ? "tr" : "en")
+        );
 
-      // Öncelik sırası: Natural / Online / Neural / Google sesleri (çok daha insan gibi okur)
-      const matchedVoice =
-        langVoices.find((v) => /natural|online|neural|wavenet/i.test(v.name)) ||
-        langVoices.find((v) => /google/i.test(v.name)) ||
-        langVoices.find((v) => /emel|ahmet|samantha|aria|guy|jenny/i.test(v.name)) ||
-        langVoices[0];
+        // Türkçe modda cihazda hiç Türkçe ses yoksa İngilizce sesle rezil etmesin
+        if (isTr && langVoices.length === 0) {
+          sendAppNotification(
+            "🔇 Türkçe Ses Bulunamadı",
+            "Bu tarayıcıda Türkçe ses paketi yüklü değil. Lütfen Chrome/Edge veya Android uygulamasını kullanın."
+          );
+          return;
+        }
 
-      if (matchedVoice) {
-        utter.voice = matchedVoice;
+        const matchedVoice =
+          langVoices.find((v) => /natural|online|neural|wavenet/i.test(v.name)) ||
+          langVoices.find((v) => /google/i.test(v.name)) ||
+          langVoices.find((v) => /emel|ahmet|samantha|aria|guy|jenny/i.test(v.name)) ||
+          langVoices[0];
+
+        const utter = new SpeechSynthesisUtterance(text);
+        utter.lang = targetLang;
+        if (matchedVoice) {
+          utter.voice = matchedVoice;
+        }
+        utter.rate = isTr ? 0.96 : 0.95;
+        utter.pitch = 1.0;
+
+        window.speechSynthesis.speak(utter);
+      };
+
+      // Sesler henüz yüklenmediyse yüklenmesini bekle
+      if (window.speechSynthesis.getVoices().length === 0) {
+        window.speechSynthesis.onvoiceschanged = () => {
+          window.speechSynthesis.onvoiceschanged = null;
+          speakWithBestVoice();
+        };
+      } else {
+        speakWithBestVoice();
       }
-
-      // Robotikliği azaltmak için biraz daha sakin ve doğal okuma hızı
-      utter.rate = isTr ? 0.96 : 0.95;
-      utter.pitch = 1.0;
-
-      window.speechSynthesis.speak(utter);
-
     } else {
       sendAppNotification(
         isTr ? "Desteklenmiyor" : "Not Supported",
