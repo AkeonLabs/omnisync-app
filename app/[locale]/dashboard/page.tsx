@@ -1978,10 +1978,10 @@ export default function DashboardPage() {
     if (strictVowels.length === 0) return true;
     if (lettersOnly.length >= 5 && strictVowels.length / lettersOnly.length < 0.2) return true;
 
-    // Üst üste 4+ sessiz harf (Türkçe/İngilizce doğal kelimelerde nadirdir)
+    // Üst üste 5+ sessiz harf (Türkçe/İngilizce doğal kelimelerde nadirdir)
     if (/[bcçdfgğhjklmnpqrsştvwxz]{5,}/i.test(lettersOnly)) return true;
 
-    // Tek kelimelik ve 2'den fazla aynı harf tekrarı (örn: aaaaa, jjjj)
+    // Aynı harfin 4+ kez tekrarı (örn: aaaa, jjjj)
     if (/(.)\1{3,}/i.test(lettersOnly)) return true;
 
     // Tek kelimede çok düşük sesli oranı
@@ -2023,18 +2023,20 @@ export default function DashboardPage() {
       return;
     }
 
-    // Hızlı ön filtre: selamlaşma, sohbet ve rastgele/anlamsız metinleri AI'a bile gitmeden reddet
-    const chatOrGreetingPattern = /^(selam|merhaba|naber|nasılsın|nasılsn|iyiyim|iyisindir|inşallah|sa|as|slm|mrb|hey|hi|hello|how are you|günaydın|iyi akşamlar|iyi geceler|gemini|chatgpt|teşekkürler|sağol|tamam|ok|evet|hayır)\b/i;
+    // Hızlı ön filtre: selamlaşma, sohbet, küfür/argo ve rastgele/anlamsız metinleri AI'a bile gitmeden reddet
+    const chatOrGreetingPattern = /^(selam|merhaba|naber|nasılsın|nasılsn|iyiyim|iyisindir|inşallah|sa|as|slm|mrb|hey|hi|hello|yo|sup|whatsup|whats up|how are you|günaydın|iyi akşamlar|iyi geceler|gemini|chatgpt|teşekkürler|sağol|tamam|ok|evet|hayır)\b/i;
+    const profanityPattern = /\b(fuck|fucking|shit|bitch|asshole|dick|pussy|bastard|motherfucker|wtf|stfu|amk|aq|mk|siktir|orospu|piç|yarak|göt|sik)\b/i;
     const isExplicitGreetingOrChat =
       chatOrGreetingPattern.test(cleanTitle) ||
-      /(naber|nasılsın|nasılsn|iyisindir|ne yapıyorsun|sohbet|selam gemini|merhaba gemini)/i.test(cleanTitle);
+      profanityPattern.test(cleanTitle) ||
+      /(naber|nasılsın|nasılsn|iyisindir|ne yapıyorsun|sohbet|selam gemini|merhaba gemini|whatsup|whats up|what's up|how are u)/i.test(cleanTitle);
 
     if (isExplicitGreetingOrChat || isGibberishTask(cleanTitle)) {
       sendAppNotification(
         isTr ? "❌ Geçersiz Görev" : "❌ Invalid Task",
         isTr
-          ? "Lütfen anlamsız veya sohbet metni yerine somut bir görev girin (örn: 30 dk kitap okuma)."
-          : "Please enter a valid concrete task instead of random or chat text (e.g., 30 min reading)."
+          ? "Lütfen anlamsız, argo veya sohbet metni yerine somut bir görev girin (örn: 30 dk kitap okuma)."
+          : "Please enter a valid concrete task instead of random, profane, or chat text (e.g., 30 min reading)."
       );
       return;
     }
