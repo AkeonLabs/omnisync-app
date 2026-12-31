@@ -93,6 +93,31 @@ export default function DashboardPage() {
     plusF5: isTr ? "Dışa aktarılabilir HRV & Sağlık PDF Raporları" : "Exportable HRV & Health PDF Reports",
   };
 
+  const timezoneOptions = [
+    { value: "Europe/Istanbul", label: isTr ? "İstanbul, Türkiye" : "Istanbul, Turkey" },
+    { value: "Europe/Berlin", label: isTr ? "Berlin, Almanya" : "Berlin, Germany" },
+    { value: "Europe/London", label: isTr ? "Londra, İngiltere" : "London, UK" },
+    { value: "Europe/Paris", label: isTr ? "Paris, Fransa" : "Paris, France" },
+    { value: "America/New_York", label: isTr ? "New York, ABD" : "New York, USA" },
+    { value: "America/Los_Angeles", label: isTr ? "Los Angeles, ABD" : "Los Angeles, USA" },
+    { value: "Asia/Tokyo", label: isTr ? "Tokyo, Japonya" : "Tokyo, Japan" },
+    { value: "Asia/Dubai", label: isTr ? "Dubai, BAE" : "Dubai, UAE" },
+    { value: "Asia/Singapore", label: isTr ? "Singapur" : "Singapore" },
+    { value: "Australia/Sydney", label: isTr ? "Sidney, Avustralya" : "Sydney, Australia" },
+  ];
+
+  const formatTzLabel = (tz: string) =>
+    timezoneOptions.find((item) => item.value === tz)?.label ||
+    tz.split("/").pop()?.replace(/_/g, " ") ||
+    tz;
+
+  const sleepOptions = [
+    "5.0 Hours", "5.5 Hours", "6.0 Hours", "6.5 Hours", "7.0 Hours",
+    "7.5 Hours", "8.0 Hours", "8.5 Hours", "9.0 Hours", "9.5 Hours", "10.0 Hours",
+  ];
+
+  const caffeineOptions = [5, 5.5, 6, 6.5, 7, 7.5, 8, 8.5, 9, 9.5, 10];
+
   const daysOfWeek = [
     { id: "Pzt", label: isTr ? "Pazartesi" : "Monday", short: isTr ? "Pzt" : "Mon" },
     { id: "Sal", label: isTr ? "Salı" : "Tuesday", short: isTr ? "Sal" : "Tue" },
@@ -126,6 +151,7 @@ export default function DashboardPage() {
   const [wearableDevice, setWearableDevice] = useState<string>("No wearable");
   const [settingsSaved, setSettingsSaved] = useState<boolean>(false);
   const [openSettingPanel, setOpenSettingPanel] = useState<"notifications" | "privacy" | "support" | null>(null);
+  const [openDropdown, setOpenDropdown] = useState<"sleep" | "caffeine" | "timezone" | null>(null);
   const [isCircadianOpen, setIsCircadianOpen] = useState<boolean>(false);
   const [showUpgradeModal, setShowUpgradeModal] = useState<boolean>(false);
   const [showDowngradeModal, setShowDowngradeModal] = useState<boolean>(false);
@@ -752,26 +778,33 @@ export default function DashboardPage() {
           text,
           lang: isTr ? "tr-TR" : "en-US",
           rate: 1.0,
+          pitch: 1.0,
+          volume: 1.0,
+          category: "ambient",
         });
         return;
       }
-    } catch (err) {
-      console.warn("Yerel TTS kullanılamadı, web TTS deneniyor:", err);
-    }
-
-    if (typeof window === "undefined" || !("speechSynthesis" in window)) {
+    } catch (err: any) {
       alert(
         isTr
-          ? "Bu tarayıcı sesli okumayı desteklemiyor. Android uygulamasını kullanabilirsiniz."
-          : "Speech synthesis is not supported in this browser. Try the Android app."
+          ? `Yerel sesli okuma hatası: ${err?.message || "Eklenti bulunamadı"}`
+          : `Native TTS error: ${err?.message || "Plugin missing"}`
       );
       return;
     }
 
-    window.speechSynthesis.cancel();
-    const utter = new SpeechSynthesisUtterance(text);
-    utter.lang = isTr ? "tr-TR" : "en-US";
-    window.speechSynthesis.speak(utter);
+    if (typeof window !== "undefined" && "speechSynthesis" in window) {
+      window.speechSynthesis.cancel();
+      const utter = new SpeechSynthesisUtterance(text);
+      utter.lang = isTr ? "tr-TR" : "en-US";
+      window.speechSynthesis.speak(utter);
+    } else {
+      alert(
+        isTr
+          ? "Bu tarayıcı sesli okumayı desteklemiyor."
+          : "Speech synthesis is not supported in this browser."
+      );
+    }
   };
 
   const handleExportHrvPdf = async () => {
@@ -2194,8 +2227,8 @@ export default function DashboardPage() {
                     </div>
                     <p className="text-[11px] text-slate-400">
                       {isTr
-                        ? `Önerilen Uyku: ${recommendedBedTime} • Kafein Kesme: ${recommendedCaffeineCutoff} (${timezone})`
-                        : `Target Bedtime: ${recommendedBedTime} • Caffeine Cutoff: ${recommendedCaffeineCutoff} (${timezone})`}
+                        ? `Önerilen Uyku: ${recommendedBedTime} • Kafein Kesme: ${recommendedCaffeineCutoff} (${formatTzLabel(timezone)})`
+                        : `Target Bedtime: ${recommendedBedTime} • Caffeine Cutoff: ${recommendedCaffeineCutoff} (${formatTzLabel(timezone)})`}
                     </p>
                   </div>
                   <button
@@ -3290,7 +3323,7 @@ export default function DashboardPage() {
                           ☕ {caffeineBuffer.split(" ")[0]}h
                         </span>
                         <span className="px-2 py-0.5 rounded-full bg-slate-950/80 border border-slate-800 text-[10px] font-medium text-slate-300 whitespace-nowrap">
-                          🌍 {(timezone.split("/")[1] || timezone).replace("_", " ")}
+                          🌍 {formatTzLabel(timezone)}
                         </span>
                       </div>
                     )}
@@ -3315,63 +3348,90 @@ export default function DashboardPage() {
                 {isCircadianOpen && (
                   <div className="space-y-6 mt-6 pt-5 border-t border-slate-800/80">
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                      <div>
+                      {/* Hedef Uyku Süresi */}
+                      <div className="relative">
                         <div className="flex justify-between items-center mb-2">
                           <h4 className="text-xs font-bold text-white">{t.sleepTargetTitle}</h4>
                           <span className="text-xs text-cyan-400 font-bold">{sleepTarget}</span>
                         </div>
-                        <div className="bg-slate-950 border border-slate-800 rounded-xl p-3 text-center">
-                          <select
-                            value={sleepTarget}
-                            onChange={(e) => {
-                              const val = e.target.value;
-                              setSleepTarget(val);
-                              saveSettings({ sleepTarget: val });
-                            }}
-                            className="bg-transparent text-xs text-cyan-400 font-bold text-center focus:outline-none w-full cursor-pointer"
-                          >
-                            <option value="5.0 Hours" className="bg-slate-900 text-white">5.0 Hours</option>
-                            <option value="5.5 Hours" className="bg-slate-900 text-white">5.5 Hours</option>
-                            <option value="6.0 Hours" className="bg-slate-900 text-white">6.0 Hours</option>
-                            <option value="6.5 Hours" className="bg-slate-900 text-white">6.5 Hours</option>
-                            <option value="7.0 Hours" className="bg-slate-900 text-white">7.0 Hours</option>
-                            <option value="7.5 Hours" className="bg-slate-900 text-white">7.5 Hours</option>
-                            <option value="8.0 Hours" className="bg-slate-900 text-white">8.0 Hours</option>
-                            <option value="8.5 Hours" className="bg-slate-900 text-white">8.5 Hours</option>
-                            <option value="9.0 Hours" className="bg-slate-900 text-white">9.0 Hours</option>
-                            <option value="9.5 Hours" className="bg-slate-900 text-white">9.5 Hours</option>
-                            <option value="10.0 Hours" className="bg-slate-900 text-white">10.0 Hours</option>
-                          </select>
-                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setOpenDropdown(openDropdown === "sleep" ? null : "sleep")}
+                          className="w-full px-4 py-3 bg-slate-950/90 hover:bg-slate-900 border border-slate-800 hover:border-cyan-500/40 rounded-xl flex items-center justify-between text-xs font-bold text-cyan-400 transition cursor-pointer"
+                        >
+                          <span>{sleepTarget}</span>
+                          <span className={`transition-transform duration-200 ${openDropdown === "sleep" ? "rotate-180" : ""}`}>
+                            ▾
+                          </span>
+                        </button>
+                        {openDropdown === "sleep" && (
+                          <div className="absolute left-0 right-0 mt-2 z-30 bg-slate-900/95 backdrop-blur-xl border border-slate-700/80 rounded-2xl shadow-2xl p-1.5 max-h-56 overflow-y-auto space-y-1">
+                            {sleepOptions.map((opt) => (
+                              <button
+                                key={opt}
+                                type="button"
+                                onClick={() => {
+                                  setSleepTarget(opt);
+                                  saveSettings({ sleepTarget: opt });
+                                  setOpenDropdown(null);
+                                }}
+                                className={`w-full text-left px-3 py-2.5 rounded-xl text-xs font-semibold transition cursor-pointer flex items-center justify-between ${
+                                  sleepTarget === opt
+                                    ? "bg-cyan-500/15 text-cyan-300 border border-cyan-500/30"
+                                    : "text-slate-300 hover:bg-slate-800"
+                                }`}
+                              >
+                                <span>{opt}</span>
+                                {sleepTarget === opt && <span>✓</span>}
+                              </button>
+                            ))}
+                          </div>
+                        )}
                       </div>
-                      <div>
+
+                      {/* Kafein Kesme Limiti */}
+                      <div className="relative">
                         <div className="flex justify-between items-center mb-2">
                           <h4 className="text-xs font-bold text-white">{t.caffeineTitle}</h4>
                           <span className="text-xs text-cyan-400 font-bold">{caffeineBuffer.split(" ")[0]}h</span>
                         </div>
-                        <div className="bg-slate-950 border border-slate-800 rounded-xl p-3 text-center">
-                          <select
-                            value={caffeineBuffer}
-                            onChange={(e) => {
-                              const val = e.target.value;
-                              setCaffeineBuffer(val);
-                              saveSettings({ caffeineBuffer: val });
-                            }}
-                            className="bg-transparent text-xs text-cyan-400 font-bold text-center focus:outline-none w-full cursor-pointer"
-                          >
-                            <option value={`5.0 ${t.hoursBeforeSleep}`} className="bg-slate-900 text-white">5.0 {t.hoursBeforeSleep}</option>
-                            <option value={`5.5 ${t.hoursBeforeSleep}`} className="bg-slate-900 text-white">5.5 {t.hoursBeforeSleep}</option>
-                            <option value={`6.0 ${t.hoursBeforeSleep}`} className="bg-slate-900 text-white">6.0 {t.hoursBeforeSleep}</option>
-                            <option value={`6.5 ${t.hoursBeforeSleep}`} className="bg-slate-900 text-white">6.5 {t.hoursBeforeSleep}</option>
-                            <option value={`7.0 ${t.hoursBeforeSleep}`} className="bg-slate-900 text-white">7.0 {t.hoursBeforeSleep}</option>
-                            <option value={`7.5 ${t.hoursBeforeSleep}`} className="bg-slate-900 text-white">7.5 {t.hoursBeforeSleep}</option>
-                            <option value={`8.0 ${t.hoursBeforeSleep}`} className="bg-slate-900 text-white">8.0 {t.hoursBeforeSleep}</option>
-                            <option value={`8.5 ${t.hoursBeforeSleep}`} className="bg-slate-900 text-white">8.5 {t.hoursBeforeSleep}</option>
-                            <option value={`9.0 ${t.hoursBeforeSleep}`} className="bg-slate-900 text-white">9.0 {t.hoursBeforeSleep}</option>
-                            <option value={`9.5 ${t.hoursBeforeSleep}`} className="bg-slate-900 text-white">9.5 {t.hoursBeforeSleep}</option>
-                            <option value={`10.0 ${t.hoursBeforeSleep}`} className="bg-slate-900 text-white">10.0 {t.hoursBeforeSleep}</option>
-                          </select>
-                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setOpenDropdown(openDropdown === "caffeine" ? null : "caffeine")}
+                          className="w-full px-4 py-3 bg-slate-950/90 hover:bg-slate-900 border border-slate-800 hover:border-cyan-500/40 rounded-xl flex items-center justify-between text-xs font-bold text-cyan-400 transition cursor-pointer"
+                        >
+                          <span>{caffeineBuffer.split(" ")[0]} {t.hoursBeforeSleep}</span>
+                          <span className={`transition-transform duration-200 ${openDropdown === "caffeine" ? "rotate-180" : ""}`}>
+                            ▾
+                          </span>
+                        </button>
+                        {openDropdown === "caffeine" && (
+                          <div className="absolute left-0 right-0 mt-2 z-30 bg-slate-900/95 backdrop-blur-xl border border-slate-700/80 rounded-2xl shadow-2xl p-1.5 max-h-56 overflow-y-auto space-y-1">
+                            {caffeineOptions.map((hr) => {
+                              const val = `${hr.toFixed(1)} ${t.hoursBeforeSleep}`;
+                              const isSelected = caffeineBuffer.startsWith(hr.toFixed(1));
+                              return (
+                                <button
+                                  key={hr}
+                                  type="button"
+                                  onClick={() => {
+                                    setCaffeineBuffer(val);
+                                    saveSettings({ caffeineBuffer: val });
+                                    setOpenDropdown(null);
+                                  }}
+                                  className={`w-full text-left px-3 py-2.5 rounded-xl text-xs font-semibold transition cursor-pointer flex items-center justify-between ${
+                                    isSelected
+                                      ? "bg-cyan-500/15 text-cyan-300 border border-cyan-500/30"
+                                      : "text-slate-300 hover:bg-slate-800"
+                                  }`}
+                                >
+                                  <span>{val}</span>
+                                  {isSelected && <span>✓</span>}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        )}
                       </div>
                     </div>
 
@@ -3381,34 +3441,48 @@ export default function DashboardPage() {
                         : `Active Summary: For your ${sleepTarget} goal, recommended bedtime is ${recommendedBedTime} and caffeine cutoff is ${recommendedCaffeineCutoff}.`}
                     </div>
 
-                    <div>
+                    {/* Zaman Dilimi (Timezone) */}
+                    <div className="relative">
                       <div className="flex justify-between items-center mb-2">
                         <h4 className="text-sm font-bold text-white">{t.timezoneTitle}</h4>
-                        <span className="text-xs text-cyan-400 font-bold">{timezone}</span>
+                        <span className="text-xs text-cyan-400 font-bold">{formatTzLabel(timezone)}</span>
                       </div>
-                      <div className="bg-slate-950 border border-slate-800 rounded-xl p-3 text-center">
-                        <select
-                          value={timezone}
-                          onChange={(e) => {
-                            const val = e.target.value;
-                            setTimezone(val);
-                            saveSettings({ timezone: val });
-                          }}
-                          className="bg-transparent text-xs text-cyan-400 font-bold text-center focus:outline-none w-full cursor-pointer"
-                        >
-                          <option value="Europe/Istanbul" className="bg-slate-900 text-white">Europe/Istanbul</option>
-                          <option value="Europe/Berlin" className="bg-slate-900 text-white">Europe/Berlin</option>
-                          <option value="Europe/London" className="bg-slate-900 text-white">Europe/London</option>
-                          <option value="Europe/Paris" className="bg-slate-900 text-white">Europe/Paris</option>
-                          <option value="America/New_York" className="bg-slate-900 text-white">America/New_York</option>
-                          <option value="America/Los_Angeles" className="bg-slate-900 text-white">America/Los_Angeles</option>
-                          <option value="Asia/Tokyo" className="bg-slate-900 text-white">Asia/Tokyo</option>
-                          <option value="Asia/Dubai" className="bg-slate-900 text-white">Asia/Dubai</option>
-                          <option value="Asia/Singapore" className="bg-slate-900 text-white">Asia/Singapore</option>
-                          <option value="Australia/Sydney" className="bg-slate-900 text-white">Australia/Sydney</option>
-                        </select>
-                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setOpenDropdown(openDropdown === "timezone" ? null : "timezone")}
+                        className="w-full px-4 py-3 bg-slate-950/90 hover:bg-slate-900 border border-slate-800 hover:border-cyan-500/40 rounded-xl flex items-center justify-between text-xs font-bold text-cyan-400 transition cursor-pointer"
+                      >
+                        <span>{formatTzLabel(timezone)}</span>
+                        <span className={`transition-transform duration-200 ${openDropdown === "timezone" ? "rotate-180" : ""}`}>
+                          ▾
+                        </span>
+                      </button>
+
+                      {openDropdown === "timezone" && (
+                        <div className="absolute left-0 right-0 mt-2 z-30 bg-slate-900/95 backdrop-blur-xl border border-slate-700/80 rounded-2xl shadow-2xl p-1.5 max-h-56 overflow-y-auto space-y-1">
+                          {timezoneOptions.map((opt) => (
+                            <button
+                              key={opt.value}
+                              type="button"
+                              onClick={() => {
+                                setTimezone(opt.value);
+                                saveSettings({ timezone: opt.value });
+                                setOpenDropdown(null);
+                              }}
+                              className={`w-full text-left px-3 py-2.5 rounded-xl text-xs font-semibold transition cursor-pointer flex items-center justify-between ${
+                                timezone === opt.value
+                                  ? "bg-cyan-500/15 text-cyan-300 border border-cyan-500/30"
+                                  : "text-slate-300 hover:bg-slate-800"
+                              }`}
+                            >
+                              <span>{opt.label}</span>
+                              {timezone === opt.value && <span>✓</span>}
+                            </button>
+                          ))}
+                        </div>
+                      )}
                     </div>
+
                     <div className="flex items-center justify-between gap-4 pt-4 border-t border-slate-800/80">
                       <div className="min-w-0">
                         <h4 className="text-sm font-bold text-white">{t.aiVoiceTitle}</h4>
@@ -3934,89 +4008,103 @@ export default function DashboardPage() {
         </div>
       )}
 
-      {showShopModal && (
-        <div className="fixed inset-0 bg-slate-950/85 backdrop-blur-md flex items-center justify-center p-4 z-50">
-          <div className="bg-slate-900 border border-amber-500/30 rounded-2xl max-w-xl w-full p-6 shadow-2xl space-y-5 relative max-h-[90vh] overflow-y-auto">
-            <button
-              type="button"
-              onClick={() => setShowShopModal(false)}
-              className="absolute top-4 right-4 text-slate-400 hover:text-white cursor-pointer"
-            >
-              ✕
-            </button>
-            <div className="flex items-center justify-between pr-6">
-              <div>
-                <h3 className="text-lg font-black text-white flex items-center gap-2">
-                  <ShoppingBag className="w-5 h-5 text-amber-400" />
-                  {isTr ? "Avatar & Rozet Mağazası" : "Avatar & Badge Shop"}
-                </h3>
-                <p className="text-xs text-slate-400 mt-0.5">
-                  {isTr
-                    ? "Rutin tamamlayarak ve günlük giriş yaparak kazandığın RP puanlarını harca."
-                    : "Spend RP earned from daily logins and completed routines."}
-                </p>
-              </div>
-              <div className="px-3 py-1.5 bg-amber-500/15 border border-amber-500/40 rounded-xl text-xs font-black text-amber-400 shrink-0">
-                💎 {ritimPoints} RP
-              </div>
+      {/* Geçişli & Modern Avatar & Rozet Mağazası */}
+      <div
+        className={`fixed inset-0 z-50 flex items-center justify-center p-4 transition-all duration-300 ${
+          showShopModal
+            ? "opacity-100 pointer-events-auto bg-slate-950/80 backdrop-blur-md"
+            : "opacity-0 pointer-events-none bg-slate-950/0 backdrop-blur-none"
+        }`}
+        onClick={() => setShowShopModal(false)}
+      >
+        <div
+          onClick={(e) => e.stopPropagation()}
+          className={`bg-slate-900/95 border border-amber-500/30 rounded-3xl max-w-xl w-full p-6 shadow-2xl shadow-amber-500/10 space-y-5 relative max-h-[90vh] overflow-y-auto transition-all duration-300 ease-out ${
+            showShopModal
+              ? "opacity-100 scale-100 translate-y-0"
+              : "opacity-0 scale-95 translate-y-6"
+          }`}
+        >
+          <button
+            type="button"
+            onClick={() => setShowShopModal(false)}
+            className="absolute top-4 right-4 w-8 h-8 rounded-full bg-slate-800/80 hover:bg-slate-700 text-slate-400 hover:text-white flex items-center justify-center transition cursor-pointer"
+          >
+            ✕
+          </button>
+
+          <div className="flex items-center justify-between pr-10">
+            <div>
+              <h3 className="text-lg font-black text-white flex items-center gap-2">
+                <ShoppingBag className="w-5 h-5 text-amber-400" />
+                {isTr ? "Avatar & Rozet Mağazası" : "Avatar & Badge Shop"}
+              </h3>
+              <p className="text-xs text-slate-400 mt-0.5">
+                {isTr
+                  ? "Rutin tamamlayarak ve günlük giriş yaparak kazandığın RP puanlarını harca."
+                  : "Spend RP earned from daily logins and completed routines."}
+              </p>
             </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              {avatarShopItems.map((item) => {
-                const isOwned = ownedAvatars.includes(item.id);
-                const isEquipped = equippedAvatar === item.id;
-                const canAfford = ritimPoints >= item.price;
-
-                return (
-                  <div
-                    key={item.id}
-                    className={`p-4 rounded-xl border flex items-center justify-between gap-3 transition ${
-                      isEquipped
-                        ? "bg-slate-950 border-emerald-500/60"
-                        : "bg-slate-950 border-slate-800"
-                    }`}
-                  >
-                    <div className="flex items-center gap-3 min-w-0">
-                      <div
-                        className={`w-11 h-11 rounded-full bg-gradient-to-tr ${item.color} flex items-center justify-center shadow-md shrink-0 ring-2 ${item.ring}`}
-                      >
-                        <item.Icon className="w-5 h-5 text-white" />
-                      </div>
-                      <div className="min-w-0">
-                        <div className="text-xs font-bold text-white leading-tight">{item.name}</div>
-                        <div className="text-[11px] font-bold text-amber-400 mt-0.5">
-                          {isOwned ? (isTr ? "Sahipsin" : "Owned") : `💎 ${item.price} RP`}
-                        </div>
-                      </div>
-                    </div>
-
-                    <button
-                      type="button"
-                      disabled={isEquipped || (!isOwned && !canAfford)}
-                      onClick={() => handleBuyOrEquipAvatar(item)}
-                      className={`px-3 py-1.5 rounded-lg text-[11px] font-bold transition shrink-0 cursor-pointer disabled:cursor-not-allowed ${
-                        isEquipped
-                          ? "bg-emerald-500/20 text-emerald-400 border border-emerald-500/40"
-                          : isOwned
-                          ? "bg-cyan-500 hover:bg-cyan-400 text-slate-950"
-                          : canAfford
-                          ? "bg-amber-500 hover:bg-amber-400 text-slate-950"
-                          : "bg-slate-800 text-slate-500"
-                      }`}
-                    >
-                      {isEquipped
-                        ? isTr ? "Kuşanıldı" : "Equipped"
-                        : isOwned
-                        ? isTr ? "Kuşan" : "Equip"
-                        : isTr ? "Satın Al" : "Buy"}
-                    </button>
-                  </div>
-                );
-              })}
+            <div className="px-3.5 py-1.5 bg-gradient-to-r from-amber-500/20 to-orange-500/10 border border-amber-500/40 rounded-xl text-xs font-black text-amber-400 shrink-0 shadow-lg shadow-amber-500/10">
+              💎 {ritimPoints} RP
             </div>
           </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+            {avatarShopItems.map((item) => {
+              const isOwned = ownedAvatars.includes(item.id);
+              const isEquipped = equippedAvatar === item.id;
+              const canAfford = ritimPoints >= item.price;
+
+              return (
+                <div
+                  key={item.id}
+                  className={`p-4 rounded-2xl border flex items-center justify-between gap-3 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-lg ${
+                    isEquipped
+                      ? "bg-slate-950/90 border-emerald-500/60 shadow-emerald-500/10"
+                      : "bg-slate-950/70 border-slate-800 hover:border-slate-700"
+                  }`}
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div
+                      className={`w-11 h-11 rounded-full bg-gradient-to-tr ${item.color} flex items-center justify-center shadow-md shrink-0 ring-2 ${item.ring}`}
+                    >
+                      <item.Icon className="w-5 h-5 text-white" />
+                    </div>
+                    <div className="min-w-0">
+                      <div className="text-xs font-bold text-white leading-tight">{item.name}</div>
+                      <div className="text-[11px] font-bold text-amber-400 mt-0.5">
+                        {isOwned ? (isTr ? "Sahipsin" : "Owned") : `💎 ${item.price} RP`}
+                      </div>
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    disabled={isEquipped || (!isOwned && !canAfford)}
+                    onClick={() => handleBuyOrEquipAvatar(item)}
+                    className={`px-3.5 py-1.5 rounded-xl text-[11px] font-bold transition-all duration-200 shrink-0 cursor-pointer disabled:cursor-not-allowed active:scale-95 ${
+                      isEquipped
+                        ? "bg-emerald-500/20 text-emerald-400 border border-emerald-500/40"
+                        : isOwned
+                        ? "bg-cyan-500 hover:bg-cyan-400 text-slate-950 shadow-md shadow-cyan-500/20"
+                        : canAfford
+                        ? "bg-amber-500 hover:bg-amber-400 text-slate-950 shadow-md shadow-amber-500/20"
+                        : "bg-slate-800 text-slate-500"
+                    }`}
+                  >
+                    {isEquipped
+                      ? isTr ? "Kuşanıldı" : "Equipped"
+                      : isOwned
+                      ? isTr ? "Kuşan" : "Equip"
+                      : isTr ? "Satın Al" : "Buy"}
+                  </button>
+                </div>
+              );
+            })}
+          </div>
         </div>
-      )}
+      </div>
 
       {activeTimerHabit && !isTimerMinimized && (
         <div
