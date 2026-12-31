@@ -784,7 +784,7 @@ export default function DashboardPage() {
         await TextToSpeech.speak({
           text,
           lang: targetLang,
-          rate: 1.0,
+          rate: 0.96,
           pitch: 1.0,
           volume: 1.0,
           category: "ambient",
