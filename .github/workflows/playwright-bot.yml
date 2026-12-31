@@ -23,42 +23,82 @@ jobs:
           npm install -D @playwright/test
           npx playwright install chromium
 
-      - name: Bot testlerini calistir
+      - name: Bot testlerini calistir (Desktop + Mobile)
         run: |
           cat << 'EOF' > bot.js
           const { chromium } = require('playwright');
+
+          async function checkPage(page, url, shotName, errors, warnings) {
+            console.log(`-> Aciliyor: ${url} (${shotName})`);
+            await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 60000 });
+            await page.waitForTimeout(3000);
+
+            // 1) Yatay taşma (horizontal scroll) kontrolü
+            const overflow = await page.evaluate(() => {
+              return document.documentElement.scrollWidth > window.innerWidth;
+            });
+            if (overflow) {
+              warnings.push(`TASMA (OVERFLOW): ${shotName} ekraninda yatay kaydirma tespit edildi!`);
+            }
+
+            // 2) Kırık görsel kontrolü
+            const brokenImgs = await page.evaluate(() => {
+              return Array.from(document.querySelectorAll('img'))
+                .filter(img => !img.complete || img.naturalWidth === 0)
+                .map(img => img.src);
+            });
+            if (brokenImgs.length > 0) {
+              errors.push(`KIRIK GORSEL (${shotName}): ${brokenImgs.join(', ')}`);
+            }
+
+            await page.screenshot({ path: `shot-${shotName}.png`, fullPage: true });
+          }
+
           (async () => {
             const browser = await chromium.launch();
-            const page = await browser.newPage();
             const errors = [];
+            const warnings = [];
 
-            page.on('pageerror', err => errors.push('PAGE ERROR: ' + err.message));
-            page.on('console', msg => {
-              if (msg.type() === 'error') errors.push('CONSOLE ERROR: ' + msg.text());
+            // --- MASAUSTU TESTI (1280x720) ---
+            const desktopCtx = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+            const dPage = await desktopCtx.newPage();
+            dPage.on('pageerror', err => errors.push('DESKTOP PAGE ERROR: ' + err.message));
+            dPage.on('console', msg => {
+              if (msg.type() === 'error') errors.push('DESKTOP CONSOLE ERROR: ' + msg.text());
             });
 
-            console.log('1) Ana sayfa (TR) aciliyor...');
-            await page.goto('https://akeon-app.vercel.app/tr', { waitUntil: 'domcontentloaded', timeout: 60000 });
-            await page.waitForTimeout(3000);
-            await page.screenshot({ path: 'shot-tr-home.png', fullPage: true });
+            await checkPage(dPage, 'https://akeon-app.vercel.app/tr', 'desktop-tr', errors, warnings);
+            await checkPage(dPage, 'https://akeon-app.vercel.app/en', 'desktop-en', errors, warnings);
+            await checkPage(dPage, 'https://akeon-app.vercel.app/tr/dashboard', 'desktop-dashboard', errors, warnings);
+            await desktopCtx.close();
 
-            console.log('2) Ana sayfa (EN) aciliyor...');
-            await page.goto('https://akeon-app.vercel.app/en', { waitUntil: 'domcontentloaded', timeout: 60000 });
-            await page.waitForTimeout(3000);
-            await page.screenshot({ path: 'shot-en-home.png', fullPage: true });
+            // --- MOBIL TESTI (Galaxy A55 civari: 384x854) ---
+            const mobileCtx = await browser.newContext({
+              viewport: { width: 384, height: 854 },
+              isMobile: true,
+              hasTouch: true
+            });
+            const mPage = await mobileCtx.newPage();
+            mPage.on('pageerror', err => errors.push('MOBILE PAGE ERROR: ' + err.message));
+            mPage.on('console', msg => {
+              if (msg.type() === 'error') errors.push('MOBILE CONSOLE ERROR: ' + msg.text());
+            });
 
-            console.log('3) Dashboard yonlendirme kontrolu...');
-            await page.goto('https://akeon-app.vercel.app/tr/dashboard', { waitUntil: 'domcontentloaded', timeout: 60000 });
-            await page.waitForTimeout(3000);
-            await page.screenshot({ path: 'shot-dashboard.png', fullPage: true });
+            await checkPage(mPage, 'https://akeon-app.vercel.app/tr', 'mobile-tr', errors, warnings);
+            await checkPage(mPage, 'https://akeon-app.vercel.app/en', 'mobile-en', errors, warnings);
+            await checkPage(mPage, 'https://akeon-app.vercel.app/tr/dashboard', 'mobile-dashboard', errors, warnings);
+            await mobileCtx.close();
 
             await browser.close();
 
+            if (warnings.length > 0) {
+              console.warn('UYARILAR:\n' + warnings.join('\n'));
+            }
             if (errors.length > 0) {
               console.error('BULUNAN HATALAR:\n' + errors.join('\n'));
               process.exit(1);
             }
-            console.log('Hicbir kritik hata bulunamadi!');
+            console.log('Tum masaustu ve mobil testler basariyla gecti!');
           })();
           EOF
           node bot.js
