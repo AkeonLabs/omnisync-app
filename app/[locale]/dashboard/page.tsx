@@ -149,7 +149,7 @@ export default function DashboardPage() {
   const [caffeineBuffer, setCaffeineBuffer] = useState<string>("8.0 Hours before sleep");
   const [timezone, setTimezone] = useState<string>("Europe/Istanbul");
   const [wearableDevice, setWearableDevice] = useState<string>("No wearable");
-    const [manualEnergy, setManualEnergy] = useState<number | null>(null);
+  const [manualEnergy, setManualEnergy] = useState<number | null>(null);
   const [manualEnergySaved, setManualEnergySaved] = useState<boolean>(false);
   const [settingsSaved, setSettingsSaved] = useState<boolean>(false);
   const [openSettingPanel, setOpenSettingPanel] = useState<"notifications" | "privacy" | "support" | null>(null);
@@ -639,6 +639,7 @@ export default function DashboardPage() {
   };
 
   const [habits, setHabits] = useState<any[]>([]);
+  const [dailyAddedCount, setDailyAddedCount] = useState<number>(0);
   const [isHabitsLoaded, setIsHabitsLoaded] = useState(false);
 
   const [newHabitTitle, setNewHabitTitle] = useState("");
@@ -799,7 +800,7 @@ export default function DashboardPage() {
     const fullDayLabel = daysOfWeek.find((d) => d.id === selectedDay)?.label || selectedDay;
     const targetLang = isTr ? "tr-TR" : "en-US";
 
-        const formatSpeechTimeEn = (hhmm: string) => {
+    const formatSpeechTimeEn = (hhmm: string) => {
       const [hStr, mStr] = hhmm.split(":");
       const h = parseInt(hStr, 10);
       const m = parseInt(mStr, 10);
@@ -812,7 +813,6 @@ export default function DashboardPage() {
     const text = isTr
       ? `Günaydın ${userName}. Bugün ${fullDayLabel} günü için ${count} rutinin var, ${completed} tanesi tamamlandı. Hedef uyku sürene göre önerilen uyku saatin ${recommendedBedTime}, kafein kesme saatin ${recommendedCaffeineCutoff}.`
       : `Good morning ${userName}. For ${fullDayLabel}, you have ${count} routines, ${completed} completed. Your target bedtime is ${formatSpeechTimeEn(recommendedBedTime)} and caffeine cutoff is ${formatSpeechTimeEn(recommendedCaffeineCutoff)}.`;
-
 
     try {
       const { Capacitor } = await import("@capacitor/core");
@@ -1162,6 +1162,21 @@ export default function DashboardPage() {
             )
           : 0;
       setDailyRpEarned(savedDailyRp);
+
+      // Günlük görev ekleme sayacını yükle (silinen görevler kotadan düşmez)
+      const savedAddedDate =
+        user.user_metadata?.daily_added_date ||
+        (typeof window !== "undefined" ? localStorage.getItem("omni_daily_added_date") : "") ||
+        "";
+      const savedAddedCount =
+        savedAddedDate === todayStr
+          ? Number(
+              user.user_metadata?.daily_added_count ??
+                (typeof window !== "undefined" ? localStorage.getItem("omni_daily_added_count") : 0) ??
+                0
+            )
+          : 0;
+      setDailyAddedCount(savedAddedCount);
 
       const yesterday = new Date();
       yesterday.setDate(yesterday.getDate() - 1);
@@ -2007,12 +2022,12 @@ export default function DashboardPage() {
     }
 
     const maxAllowed = getPlanLimit(userPlan);
-    if (currentDayHabits.length >= maxAllowed) {
+    if (dailyAddedCount >= maxAllowed) {
       sendAppNotification(
         isTr ? "⚠️ Günlük Limit Dolu" : "⚠️ Daily Limit Reached",
         isTr
-          ? `${selectedDay} günü için ${userPlan.toUpperCase()} planında en fazla ${maxAllowed} adet rutin ekleyebilirsiniz.`
-          : `Maximum ${maxAllowed} routines allowed per day for ${userPlan.toUpperCase()} plan.`
+          ? `${userPlan.toUpperCase()} planında günde en fazla ${maxAllowed} adet AI rutin ekleyebilirsiniz (silinen görevler de kotadan düşer).`
+          : `Maximum ${maxAllowed} AI routines allowed per day for ${userPlan.toUpperCase()} plan (deleted tasks still count toward daily quota).`
       );
       setShowUpgradeModal(true);
       return;
@@ -2131,6 +2146,20 @@ export default function DashboardPage() {
     };
 
     syncHabitsToCloud([...habits, newHabitObj]);
+
+    const nextAdded = dailyAddedCount + 1;
+    const todayKey = new Date().toISOString().slice(0, 10);
+    setDailyAddedCount(nextAdded);
+    if (typeof window !== "undefined") {
+      localStorage.setItem("omni_daily_added_count", String(nextAdded));
+      localStorage.setItem("omni_daily_added_date", todayKey);
+    }
+    supabase.auth
+      .updateUser({
+        data: { daily_added_count: nextAdded, daily_added_date: todayKey },
+      })
+      .catch(() => {});
+
     setNewHabitTitle("");
     setAiScheduling(false);
   };
@@ -2492,7 +2521,7 @@ export default function DashboardPage() {
                     </p>
                   </div>
                   <div className="text-xs font-bold text-cyan-400 bg-cyan-500/10 px-3 py-1.5 rounded-xl border border-cyan-500/20 self-start sm:self-auto">
-                    {selectedDay} {isTr ? "Limiti:" : "Limit:"} {currentDayHabits.length}/{getPlanLimit(userPlan)}
+                    {isTr ? "Günlük AI Kotası:" : "Daily AI Quota:"} {dailyAddedCount}/{getPlanLimit(userPlan)}
                   </div>
                 </div>
 
@@ -2718,8 +2747,8 @@ export default function DashboardPage() {
                         </span>
                       </div>
                       <div className="flex justify-between pt-1 border-t border-slate-800">
-                        <span className="text-slate-400">{selectedDay} {isTr ? "Günlük Kullanım:" : "Daily Usage:"}</span>
-                        <span className="font-bold text-amber-400">{currentDayHabits.length} / {getPlanLimit(userPlan)}</span>
+                        <span className="text-slate-400">{isTr ? "Günlük AI Görev Kotası:" : "Daily AI Quota:"}</span>
+                        <span className="font-bold text-amber-400">{dailyAddedCount} / {getPlanLimit(userPlan)}</span>
                       </div>
                       <div className="flex justify-between pt-1 border-t border-slate-800">
                         <span className="text-slate-400">{isTr ? "Günlük RP Limiti:" : "Daily RP Cap:"}</span>
@@ -2802,7 +2831,7 @@ export default function DashboardPage() {
                     </h3>
                   </div>
                   <span className="text-xs font-bold text-cyan-400 bg-cyan-500/10 px-2.5 py-1 rounded-lg border border-cyan-500/20 whitespace-nowrap shrink-0">
-                    {currentDayHabits.length}/{getPlanLimit(userPlan)} {isTr ? "Rutin" : "Routines"}
+                    {dailyAddedCount}/{getPlanLimit(userPlan)} {isTr ? "Günlük AI" : "Daily AI"}
                   </span>
                 </div>
                 <form onSubmit={handleAddHabitAl} className="flex flex-col sm:flex-row gap-3">
@@ -2944,7 +2973,7 @@ export default function DashboardPage() {
                   </p>
                 </div>
 
-                                {wearableDevice === "No wearable" && !btConnected ? (
+                {wearableDevice === "No wearable" && !btConnected ? (
                   <div className="bg-slate-950 border border-cyan-500/20 rounded-2xl p-6 sm:p-8 flex flex-col items-center justify-center text-center space-y-5">
                     <div className="w-14 h-14 rounded-full bg-indigo-500/10 border border-indigo-500/30 flex items-center justify-center text-2xl">
                       🔋
