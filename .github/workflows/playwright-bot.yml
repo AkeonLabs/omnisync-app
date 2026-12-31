@@ -94,6 +94,10 @@ jobs:
 
               await dPage.goto('https://akeon-app.vercel.app/tr/dashboard', { waitUntil: 'domcontentloaded', timeout: 60000 });
               await dPage.waitForTimeout(4000);
+
+              // Dashboard'da acik bir modal/popup varsa Escape ile kapatmayi dene
+              await dPage.keyboard.press('Escape');
+              await dPage.waitForTimeout(1000);
               await dPage.screenshot({ path: 'shot-app-overview.png', fullPage: true });
 
               const tabs = [
@@ -107,10 +111,15 @@ jobs:
                 const btn = dPage.getByRole('button', { name: tabName }).first();
                 if (await btn.isVisible()) {
                   console.log(`-> Sekme test ediliyor: ${tabName}`);
-                  await btn.click();
-                  await dPage.waitForTimeout(2000);
-                  const safeName = tabName.toLowerCase().replace(/[^a-z0-9]/g, '-');
-                  await dPage.screenshot({ path: `shot-tab-${safeName}.png`, fullPage: true });
+                  try {
+                    await btn.click({ timeout: 5000 });
+                    await dPage.waitForTimeout(2000);
+                    const safeName = tabName.toLowerCase().replace(/[^a-z0-9]/g, '-');
+                    await dPage.screenshot({ path: `shot-tab-${safeName}.png`, fullPage: true });
+                  } catch (e) {
+                    warnings.push(`TIKLANAMADI (${tabName}): Ekranda modal/overlay engel oluyor olabilir.`);
+                    await dPage.screenshot({ path: 'shot-modal-blocker.png', fullPage: true });
+                  }
                 } else {
                   warnings.push(`SEKME BULUNAMADI: ${tabName}`);
                 }
