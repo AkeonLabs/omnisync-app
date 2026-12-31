@@ -1855,8 +1855,12 @@ export default function DashboardPage() {
     return null;
   };
 
-  const findAvailableSlot = (durationMin: number, isSleep: boolean) => {
+    const findAvailableSlot = (durationMin: number, isSleep: boolean, minStartMin?: number) => {
     let startMin = isSleep ? bedTimeMin : 9 * 60;
+
+    if (typeof minStartMin === "number" && startMin < minStartMin) {
+      startMin = minStartMin;
+    }
 
     while (checkTimeOverlap(startMin, startMin + durationMin, currentDayHabits) && startMin < 36 * 60) {
       startMin += 30;
@@ -1867,16 +1871,27 @@ export default function DashboardPage() {
     return `${startStr} - ${endStr}`;
   };
 
-  // 6. Düzeltme: Anlamsız metin girildiğinde AI'ın görevi listeye eklemeden reddetmesi
+
+    // 6. Düzeltme: Sohbet/görev dışı metinleri reddetme + bugünün geçmiş saatlerine atama engeli
   const handleAddHabitAl = async (e: React.FormEvent) => {
     e.preventDefault();
     const cleanTitle = newHabitTitle.trim().slice(0, 50);
     if (!cleanTitle) return;
 
     const now = new Date();
+    let tzNow = now;
+    try {
+      tzNow = new Date(now.toLocaleString("en-US", { timeZone: timezone }));
+    } catch {
+      tzNow = now;
+    }
+
     const dayMap = [6, 0, 1, 2, 3, 4, 5];
-    const todayIndex = dayMap[now.getDay()];
+    const todayIndex = dayMap[tzNow.getDay()];
     const selectedIndex = daysOfWeek.findIndex((d) => d.id === selectedDay);
+    const isToday = selectedIndex === todayIndex;
+    const currentMinutes = tzNow.getHours() * 60 + tzNow.getMinutes();
+    const nextValidStartMin = Math.ceil((currentMinutes + 5) / 5) * 5;
 
     if (selectedIndex < todayIndex) {
       sendAppNotification(
@@ -1884,6 +1899,22 @@ export default function DashboardPage() {
         isTr
           ? "Haftanın geçmiş günlerine yeni rutin eklenemez."
           : "You cannot add new routines to past days of the week."
+      );
+      return;
+    }
+
+    // Hızlı ön filtre: selamlaşma, sohbet ve görev dışı ifadeleri AI'a bile gitmeden reddet
+    const chatOrGreetingPattern = /^(selam|merhaba|naber|nasılsın|nasılsn|iyiyim|iyisindir|inşallah|sa|as|slm|mrb|hey|hi|hello|how are you|günaydın|iyi akşamlar|iyi geceler|gemini|chatgpt|teşekkürler|sağol|tamam|ok|evet|hayır)\b/i;
+    const isExplicitGreetingOrChat =
+      chatOrGreetingPattern.test(cleanTitle) ||
+      /(naber|nasılsın|nasılsn|iyisindir|ne yapıyorsun|sohbet|selam gemini|merhaba gemini)/i.test(cleanTitle);
+
+    if (isExplicitGreetingOrChat) {
+      sendAppNotification(
+        isTr ? "❌ Geçersiz Görev" : "❌ Invalid Task",
+        isTr
+          ? "Lütfen selamlaşma veya sohbet yerine somut bir görev girin (örn: 30 dk kitap okuma)."
+          : "Please enter a concrete task instead of a greeting or chat message."
       );
       return;
     }
@@ -1934,8 +1965,8 @@ export default function DashboardPage() {
       console.error("AI Akıllı Analiz hatası:", err);
     }
 
-    // AI yanıtı anlamsız / geçersiz görev uyarısı içeriyorsa listeye ekleme
-    const invalidPattern = /(anlamsız|geçersiz metin|geçerli bir görev|anlaşılamadı|meaningless|invalid task|nonsense)/i;
+    // AI yanıtı anlamsız / geçersiz / sohbet uyarısı içeriyorsa listeye ekleme
+    const invalidPattern = /(anlamsız|geçersiz metin|geçerli bir görev|anlaşılamadı|sohbet|selamlaşma|görev değil|meaningless|invalid task|nonsense|not a task)/i;
     if (generatedTaskTip && invalidPattern.test(generatedTaskTip)) {
       isRejectedInvalid = true;
     }
@@ -1945,12 +1976,14 @@ export default function DashboardPage() {
         isTr ? "❌ Geçersiz Görev" : "❌ Invalid Task",
         generatedTaskTip ||
           (isTr
-            ? "Lütfen anlamsız metin yerine gerçek bir görev gir."
-            : "Please enter a valid task instead of random text.")
+            ? "Lütfen anlamsız veya sohbet amaçlı metin yerine gerçek bir görev gir."
+            : "Please enter a valid task instead of random or chat text.")
       );
       setAiScheduling(false);
       return;
     }
+
+    const durationMinutes = detectedDuration || (isSleepTask ? Math.round(sleepHoursNum * 60) : 60);
 
     if (finalTimeSlot && detectedDuration) {
       const match = finalTimeSlot.match(/(\d{2}:\d{2})\s*-\s*(\d{2}:\d{2})/);
@@ -1958,6 +1991,27 @@ export default function DashboardPage() {
         const startMin = parseMin(match[1]);
         finalTimeSlot = `${formatTimeMinutes(startMin)} - ${formatTimeMinutes(startMin + detectedDuration)}`;
       }
+    }
+
+    // Güvenlik ağı: Seçili gün BUGÜN ise ve AI geçmiş bir saat döndürdüyse iptal edip ileri kaydır
+    if (finalTimeSlot) {
+      const match = finalTimeSlot.match(/(\d{2}:\d{2})\s*-\s*(\d{2}:\d{2})/);
+      if (match) {
+        const slotStartMin = parseMin(match[1]);
+        const slotEndMin = parseMin(match[2]);
+        const isPastToday = isToday && slotStartMin < currentMinutes;
+        if (isPastToday || checkTimeOverlap(slotStartMin, slotEndMin, currentDayHabits)) {
+          finalTimeSlot = "";
+        }
+      }
+    }
+
+    if (!finalTimeSlot) {
+      finalTimeSlot = findAvailableSlot(
+        durationMinutes,
+        isSleepTask,
+        isToday ? nextValidStartMin : undefined
+      );
     }
 
     if (!generatedTaskTip || !generatedTaskTip.trim()) {
@@ -1972,18 +2026,6 @@ export default function DashboardPage() {
         : isTr
         ? "Başlamadan önce telefonunu sessize alıp sadece bu göreve odaklan."
         : "Silence notifications before starting and focus solely on this task.";
-    }
-
-    if (finalTimeSlot) {
-      const match = finalTimeSlot.match(/(\d{2}:\d{2})\s*-\s*(\d{2}:\d{2})/);
-      if (match && checkTimeOverlap(parseMin(match[1]), parseMin(match[2]), currentDayHabits)) {
-        finalTimeSlot = "";
-      }
-    }
-
-    if (!finalTimeSlot) {
-      const durationMinutes = detectedDuration || (isSleepTask ? Math.round(sleepHoursNum * 60) : 60);
-      finalTimeSlot = findAvailableSlot(durationMinutes, isSleepTask);
     }
 
     const newHabitObj = {
@@ -2002,6 +2044,7 @@ export default function DashboardPage() {
     setNewHabitTitle("");
     setAiScheduling(false);
   };
+
 
   const activeShopAvatar = avatarShopItems.find((a) => a.id === equippedAvatar);
 
