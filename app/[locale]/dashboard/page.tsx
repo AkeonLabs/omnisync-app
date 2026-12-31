@@ -500,6 +500,7 @@ export default function DashboardPage() {
   }, []);
 
   const [realtimeAiTip, setRealtimeAiTip] = useState<string>("");
+  const [isSpeakingBriefing, setIsSpeakingBriefing] = useState<boolean>(false);
   const [isTipLoading, setIsTipLoading] = useState<boolean>(false);
 
   const [editingHabit, setEditingHabit] = useState<any | null>(null);
@@ -766,8 +767,31 @@ export default function DashboardPage() {
   const recommendedBedTime = formatTimeMinutes(bedTimeMin);
   const recommendedCaffeineCutoff = formatTimeMinutes(caffeineCutoffMin);
 
-    // Sesli Okuma / TTS (Android yerel TTS + Web Fallback)
+  // Sesli Okuma / TTS Durdurma (Android yerel TTS + Web Fallback)
+  const handleStopBriefing = async () => {
+    try {
+      const { Capacitor } = await import("@capacitor/core");
+      if (Capacitor.isNativePlatform()) {
+        const { TextToSpeech } = await import("@capacitor-community/text-to-speech");
+        await TextToSpeech.stop();
+      }
+    } catch {
+      // Sessizce geç
+    }
+
+    if (typeof window !== "undefined" && "speechSynthesis" in window) {
+      window.speechSynthesis.cancel();
+    }
+    setIsSpeakingBriefing(false);
+  };
+
+  // Sesli Okuma / TTS (Android yerel TTS + Web Fallback)
   const handleSpeakBriefing = async () => {
+    if (isSpeakingBriefing) {
+      await handleStopBriefing();
+      return;
+    }
+
     const count = currentDayHabits.length;
     const completed = currentDayHabits.filter((h) => h.completed).length;
     const fullDayLabel = daysOfWeek.find((d) => d.id === selectedDay)?.label || selectedDay;
@@ -781,6 +805,7 @@ export default function DashboardPage() {
       const { Capacitor } = await import("@capacitor/core");
       if (Capacitor.isNativePlatform()) {
         const { TextToSpeech } = await import("@capacitor-community/text-to-speech");
+        setIsSpeakingBriefing(true);
         await TextToSpeech.speak({
           text,
           lang: targetLang,
@@ -789,9 +814,11 @@ export default function DashboardPage() {
           volume: 1.0,
           category: "ambient",
         });
+        setIsSpeakingBriefing(false);
         return;
       }
     } catch (err: any) {
+      setIsSpeakingBriefing(false);
       sendAppNotification(
         isTr ? "Sesli Okuma Hatası" : "Speech Error",
         err?.message || (isTr ? "Eklenti bulunamadı." : "Plugin missing.")
@@ -799,7 +826,7 @@ export default function DashboardPage() {
       return;
     }
 
-        if (typeof window !== "undefined" && "speechSynthesis" in window) {
+    if (typeof window !== "undefined" && "speechSynthesis" in window) {
       window.speechSynthesis.cancel();
 
       const speakWithBestVoice = () => {
@@ -810,8 +837,8 @@ export default function DashboardPage() {
             v.lang.toLowerCase().startsWith(isTr ? "tr" : "en")
         );
 
-        // Türkçe modda cihazda hiç Türkçe ses yoksa İngilizce sesle rezil etmesin
         if (isTr && langVoices.length === 0) {
+          setIsSpeakingBriefing(false);
           sendAppNotification(
             "🔇 Türkçe Ses Bulunamadı",
             "Bu tarayıcıda Türkçe ses paketi yüklü değil. Lütfen Chrome/Edge veya Android uygulamasını kullanın."
@@ -833,10 +860,14 @@ export default function DashboardPage() {
         utter.rate = isTr ? 0.96 : 0.95;
         utter.pitch = 1.0;
 
+        utter.onstart = () => setIsSpeakingBriefing(true);
+        utter.onend = () => setIsSpeakingBriefing(false);
+        utter.onerror = () => setIsSpeakingBriefing(false);
+
+        setIsSpeakingBriefing(true);
         window.speechSynthesis.speak(utter);
       };
 
-      // Sesler henüz yüklenmediyse yüklenmesini bekle
       if (window.speechSynthesis.getVoices().length === 0) {
         window.speechSynthesis.onvoiceschanged = () => {
           window.speechSynthesis.onvoiceschanged = null;
@@ -854,7 +885,6 @@ export default function DashboardPage() {
       );
     }
   };
-
 
   const handleExportHrvPdf = async () => {
     if (userPlan !== "plus") {
@@ -1900,7 +1930,7 @@ export default function DashboardPage() {
     return null;
   };
 
-    const findAvailableSlot = (durationMin: number, isSleep: boolean, minStartMin?: number) => {
+  const findAvailableSlot = (durationMin: number, isSleep: boolean, minStartMin?: number) => {
     let startMin = isSleep ? bedTimeMin : 9 * 60;
 
     if (typeof minStartMin === "number" && startMin < minStartMin) {
@@ -1916,8 +1946,7 @@ export default function DashboardPage() {
     return `${startStr} - ${endStr}`;
   };
 
-
-    // 6. Düzeltme: Sohbet/görev dışı metinleri reddetme + bugünün geçmiş saatlerine atama engeli
+  // 6. Düzeltme: Sohbet/görev dışı metinleri reddetme + bugünün geçmiş saatlerine atama engeli
   const handleAddHabitAl = async (e: React.FormEvent) => {
     e.preventDefault();
     const cleanTitle = newHabitTitle.trim().slice(0, 50);
@@ -1995,7 +2024,7 @@ export default function DashboardPage() {
       const result: any = await generateGeminiPlan(cleanTitle, userPlan);
 
       if (result?.success && result?.data) {
-                if (result.data.isValidTask === false) {
+        if (result.data.isValidTask === false) {
           isRejectedInvalid = true;
         }
         if (result.data.timeSlot) {
@@ -2092,7 +2121,6 @@ export default function DashboardPage() {
     setNewHabitTitle("");
     setAiScheduling(false);
   };
-
 
   const activeShopAvatar = avatarShopItems.find((a) => a.id === equippedAvatar);
 
@@ -2358,9 +2386,20 @@ export default function DashboardPage() {
                   <button
                     type="button"
                     onClick={handleSpeakBriefing}
-                    className="px-4 py-2 bg-indigo-500/20 hover:bg-indigo-500/30 border border-indigo-500/40 text-indigo-200 font-bold text-xs rounded-xl transition cursor-pointer shrink-0"
+                    className={`px-4 py-2 font-bold text-xs rounded-xl transition cursor-pointer shrink-0 flex items-center gap-2 border ${
+                      isSpeakingBriefing
+                        ? "bg-red-500/20 hover:bg-red-500/30 border-red-500/40 text-red-300 shadow-lg shadow-red-500/10"
+                        : "bg-indigo-500/20 hover:bg-indigo-500/30 border-indigo-500/40 text-indigo-200"
+                    }`}
                   >
-                    🔊 {isTr ? "Sabah Özetini Dinle" : "Play Briefing"}
+                    {isSpeakingBriefing ? (
+                      <>
+                        <span className="w-2 h-2 rounded-full bg-red-400 animate-pulse" />
+                        <span>⏹️ {isTr ? "Durdur" : "Stop"}</span>
+                      </>
+                    ) : (
+                      <span>🔊 {isTr ? "Sabah Özetini Dinle" : "Play Briefing"}</span>
+                    )}
                   </button>
                 </div>
               )}
