@@ -766,13 +766,16 @@ export default function DashboardPage() {
   const recommendedBedTime = formatTimeMinutes(bedTimeMin);
   const recommendedCaffeineCutoff = formatTimeMinutes(caffeineCutoffMin);
 
-  // Sesli Okuma / TTS (Android yerel TTS + Web Fallback)
+    // Sesli Okuma / TTS (Android yerel TTS + Web Fallback)
   const handleSpeakBriefing = async () => {
     const count = currentDayHabits.length;
     const completed = currentDayHabits.filter((h) => h.completed).length;
+    const fullDayLabel = daysOfWeek.find((d) => d.id === selectedDay)?.label || selectedDay;
+    const targetLang = isTr ? "tr-TR" : "en-US";
+
     const text = isTr
-      ? `Günaydın ${userName}. Bugün ${selectedDay} günü için ${count} rutinin var, ${completed} tanesi tamamlandı. Hedef uyku sürene göre önerilen uyku saatin ${recommendedBedTime}, kafein kesme saatin ${recommendedCaffeineCutoff}.`
-      : `Good morning ${userName}. For ${selectedDay}, you have ${count} routines, ${completed} completed. Your target bedtime is ${recommendedBedTime} and caffeine cutoff is ${recommendedCaffeineCutoff}.`;
+      ? `Günaydın ${userName}. Bugün ${fullDayLabel} günü için ${count} rutinin var, ${completed} tanesi tamamlandı. Hedef uyku sürene göre önerilen uyku saatin ${recommendedBedTime}, kafein kesme saatin ${recommendedCaffeineCutoff}.`
+      : `Good morning ${userName}. For ${fullDayLabel}, you have ${count} routines, ${completed} completed. Your target bedtime is ${recommendedBedTime} and caffeine cutoff is ${recommendedCaffeineCutoff}.`;
 
     try {
       const { Capacitor } = await import("@capacitor/core");
@@ -780,7 +783,7 @@ export default function DashboardPage() {
         const { TextToSpeech } = await import("@capacitor-community/text-to-speech");
         await TextToSpeech.speak({
           text,
-          lang: isTr ? "tr-TR" : "en-US",
+          lang: targetLang,
           rate: 1.0,
           pitch: 1.0,
           volume: 1.0,
@@ -789,10 +792,9 @@ export default function DashboardPage() {
         return;
       }
     } catch (err: any) {
-      alert(
-        isTr
-          ? `Yerel sesli okuma hatası: ${err?.message || "Eklenti bulunamadı"}`
-          : `Native TTS error: ${err?.message || "Plugin missing"}`
+      sendAppNotification(
+        isTr ? "Sesli Okuma Hatası" : "Speech Error",
+        err?.message || (isTr ? "Eklenti bulunamadı." : "Plugin missing.")
       );
       return;
     }
@@ -800,16 +802,28 @@ export default function DashboardPage() {
     if (typeof window !== "undefined" && "speechSynthesis" in window) {
       window.speechSynthesis.cancel();
       const utter = new SpeechSynthesisUtterance(text);
-      utter.lang = isTr ? "tr-TR" : "en-US";
+      utter.lang = targetLang;
+
+      const voices = window.speechSynthesis.getVoices();
+      const matchedVoice =
+        voices.find((v) => v.lang.toLowerCase() === targetLang.toLowerCase()) ||
+        voices.find((v) => v.lang.toLowerCase().startsWith(isTr ? "tr" : "en"));
+
+      if (matchedVoice) {
+        utter.voice = matchedVoice;
+      }
+
       window.speechSynthesis.speak(utter);
     } else {
-      alert(
+      sendAppNotification(
+        isTr ? "Desteklenmiyor" : "Not Supported",
         isTr
           ? "Bu tarayıcı sesli okumayı desteklemiyor."
           : "Speech synthesis is not supported in this browser."
       );
     }
   };
+
 
   const handleExportHrvPdf = async () => {
     if (userPlan !== "plus") {
