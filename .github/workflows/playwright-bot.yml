@@ -38,15 +38,18 @@ jobs:
             });
 
             console.log('1) Ana sayfa (TR) aciliyor...');
-            await page.goto('https://akeon-app.vercel.app/tr', { waitUntil: 'networkidle' });
+            await page.goto('https://akeon-app.vercel.app/tr', { waitUntil: 'domcontentloaded', timeout: 60000 });
+            await page.waitForTimeout(3000);
             await page.screenshot({ path: 'shot-tr-home.png', fullPage: true });
 
             console.log('2) Ana sayfa (EN) aciliyor...');
-            await page.goto('https://akeon-app.vercel.app/en', { waitUntil: 'networkidle' });
+            await page.goto('https://akeon-app.vercel.app/en', { waitUntil: 'domcontentloaded', timeout: 60000 });
+            await page.waitForTimeout(3000);
             await page.screenshot({ path: 'shot-en-home.png', fullPage: true });
 
             console.log('3) Dashboard yonlendirme kontrolu...');
-            await page.goto('https://akeon-app.vercel.app/tr/dashboard', { waitUntil: 'networkidle' });
+            await page.goto('https://akeon-app.vercel.app/tr/dashboard', { waitUntil: 'domcontentloaded', timeout: 60000 });
+            await page.waitForTimeout(3000);
             await page.screenshot({ path: 'shot-dashboard.png', fullPage: true });
 
             await browser.close();
