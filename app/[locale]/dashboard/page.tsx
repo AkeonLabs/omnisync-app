@@ -149,6 +149,8 @@ export default function DashboardPage() {
   const [caffeineBuffer, setCaffeineBuffer] = useState<string>("8.0 Hours before sleep");
   const [timezone, setTimezone] = useState<string>("Europe/Istanbul");
   const [wearableDevice, setWearableDevice] = useState<string>("No wearable");
+    const [manualEnergy, setManualEnergy] = useState<number | null>(null);
+  const [manualEnergySaved, setManualEnergySaved] = useState<boolean>(false);
   const [settingsSaved, setSettingsSaved] = useState<boolean>(false);
   const [openSettingPanel, setOpenSettingPanel] = useState<"notifications" | "privacy" | "support" | null>(null);
   const [openDropdown, setOpenDropdown] = useState<"sleep" | "caffeine" | "timezone" | null>(null);
@@ -2942,7 +2944,66 @@ export default function DashboardPage() {
                   </p>
                 </div>
 
-                {!btConnected && !btLiveBpm ? (
+                                {wearableDevice === "No wearable" && !btConnected ? (
+                  <div className="bg-slate-950 border border-cyan-500/20 rounded-2xl p-6 sm:p-8 flex flex-col items-center justify-center text-center space-y-5">
+                    <div className="w-14 h-14 rounded-full bg-indigo-500/10 border border-indigo-500/30 flex items-center justify-center text-2xl">
+                      🔋
+                    </div>
+                    <div className="space-y-1 max-w-md">
+                      <h4 className="text-sm font-bold text-white">
+                        {isTr ? "Günlük Enerji Check-in" : "Daily Energy Check-in"}
+                      </h4>
+                      <p className="text-xs text-slate-400 leading-relaxed">
+                        {isTr
+                          ? "Akıllı saatin olmadığı için boş grafik göstermek yerine, bugünkü enerjini aşağıdan seç. AI planlamanı buna göre optimize edelim."
+                          : "Since you don't have a wearable connected, pick how you feel today so AI can adapt your schedule."}
+                      </p>
+                    </div>
+
+                    <div className="grid grid-cols-3 gap-3 w-full max-w-md">
+                      {[
+                        { val: 3, emoji: "😴", label: isTr ? "Yorgunum" : "Tired" },
+                        { val: 6, emoji: "😐", label: isTr ? "Normal" : "Normal" },
+                        { val: 9, emoji: "⚡", label: isTr ? "Dinçim" : "Energized" },
+                      ].map((opt) => (
+                        <button
+                          key={opt.val}
+                          type="button"
+                          onClick={() => {
+                            setManualEnergy(opt.val);
+                            setManualEnergySaved(true);
+                            saveSettings({ manualEnergy: opt.val });
+                            setTimeout(() => setManualEnergySaved(false), 2500);
+                          }}
+                          className={`p-3 rounded-xl border text-center transition cursor-pointer ${
+                            manualEnergy === opt.val
+                              ? "bg-cyan-500/20 border-cyan-400 text-white shadow-lg shadow-cyan-500/10"
+                              : "bg-slate-900 border-slate-800 text-slate-300 hover:border-slate-700"
+                          }`}
+                        >
+                          <div className="text-2xl mb-1">{opt.emoji}</div>
+                          <div className="text-xs font-bold">{opt.label}</div>
+                        </button>
+                      ))}
+                    </div>
+
+                    {manualEnergySaved && (
+                      <p className="text-xs font-bold text-emerald-400">
+                        {isTr ? "✓ Bugünkü enerji durumun kaydedildi!" : "✓ Today's energy saved!"}
+                      </p>
+                    )}
+
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab("settings")}
+                      className="text-[11px] text-cyan-400 hover:underline font-semibold cursor-pointer pt-1"
+                    >
+                      {isTr
+                        ? "⌚ Akıllı saatim var, HRV modunu aç →"
+                        : "⌚ I have a wearable, enable HRV mode →"}
+                    </button>
+                  </div>
+                ) : !btConnected && !btLiveBpm ? (
                   <div className="bg-slate-950 border border-dashed border-slate-800 rounded-2xl p-8 flex flex-col items-center justify-center text-center space-y-4">
                     <div className="w-14 h-14 rounded-full bg-cyan-500/10 border border-cyan-500/30 flex items-center justify-center text-2xl">
                       ⌚
