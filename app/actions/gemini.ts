@@ -60,6 +60,7 @@ function generateSimulatedPlan(promptText: string) {
   return {
     success: true,
     data: {
+      isValidTask: true,
       timeSlot,
       effortLevel,
       taskTip: null,
@@ -83,17 +84,31 @@ export async function generateGeminiPlan(promptText: string, userPlan: string = 
     const ai = new GoogleGenAI({ apiKey });
     const systemPrompt = `
 Sen Akeon uygulamasının akıllı görev planlayıcısısın.
-Gelen görev: "${promptText}"
+Gelen girdi: "${promptText}"
 
-KESİN KURALLAR:
-1. Görev metninde bir süre belirtilmişse (ör. "30 dk", "45 dakika", "1.5 saat", "2 saat"), 'timeSlot' başlangıç ve bitiş saatleri arasındaki fark TAM OLARAK o süreye eşit olmalıdır.
-2. Süre belirtilmemişse görevin doğasına uygun gerçekçi bir süre seç (ör. uyku 8 saat, su içme 10 dk, derin ders 60-90 dk, yürüyüş 30-45 dk).
-3. Metinde zaman ifadesi varsa (sabah, öğle, akşam, gece, yatmadan önce), 'timeSlot' o zaman dilimine uygun olmalıdır.
-4. 'effortLevel' sadece 1 ile 5 arasında tam sayı içermeli ve "Beyin Yükü: Sev. X" formatında olmalıdır.
-5. 'taskTip' en fazla 1-2 cümlelik, doğrudan bu göreve özel, pratik ve eyleme geçirici bir Türkçe ipucu olmalıdır.
+ÖNCELİKLİ DOĞRULAMA (EN KRİTİK KURAL):
+- Girdi Türkçe veya İngilizce herhangi bir dilde:
+  * selamlaşma/sohbet ise (ör: "selam", "yo whats up", "naber", "hey gemini", "how are you"),
+  * küfür, argo veya şaşkınlık ifadesi ise (ör: "gang what the fuck", "amk", "wtf"),
+  * rastgele harfler/anlamsız metin ise (ör: "asdfg", "12345"),
+  * ya da somut bir günlük görev/alışkanlık/ders/spor/rutin DEĞİLSE:
+  Kesinlikle planlama YAPMA ve SADECE şu JSON'ı döndür:
+  {
+    "isValidTask": false,
+    "taskTip": "Lütfen sohbet, argo veya anlamsız metin yerine somut bir görev girin (örn: 30 dk kitap okuma)."
+  }
+
+Eğer girdi gerçek ve yapılabilir bir görevse:
+1. "isValidTask": true olarak işaretle.
+2. Görev metninde bir süre belirtilmişse (ör. "30 dk", "45 dakika", "1.5 saat", "2 saat"), 'timeSlot' başlangıç ve bitiş saatleri arasındaki fark TAM OLARAK o süreye eşit olmalıdır.
+3. Süre belirtilmemişse görevin doğasına uygun gerçekçi bir süre seç (ör. uyku 8 saat, su içme 10 dk, derin ders 60-90 dk, yürüyüş 30-45 dk).
+4. Metinde zaman ifadesi varsa (sabah, öğle, akşam, gece, yatmadan önce), 'timeSlot' o zaman dilimine uygun olmalıdır.
+5. 'effortLevel' sadece 1 ile 5 arasında tam sayı içermeli ve "Beyin Yükü: Sev. X" formatında olmalıdır.
+6. 'taskTip' en fazla 1-2 cümlelik, doğrudan bu göreve özel, pratik ve eyleme geçirici bir Türkçe ipucu olmalıdır.
 
 SADECE şu JSON formatında yanıt ver:
 {
+  "isValidTask": true,
   "timeSlot": "21:00 - 22:00",
   "effortLevel": "Beyin Yükü: Sev. 3",
   "taskTip": "Görevin odağını bozmamak için telefonunu sessize al."
@@ -111,9 +126,24 @@ SADECE şu JSON formatında yanıt ver:
     if (response.text) {
       const cleanJson = response.text.replace(/```json|```/g, '').trim();
       const parsedData = JSON.parse(cleanJson);
+
+      if (parsedData.isValidTask === false) {
+        return {
+          success: true,
+          data: {
+            isValidTask: false,
+            timeSlot: null,
+            effortLevel: null,
+            taskTip: parsedData.taskTip || 'Lütfen geçerli ve somut bir görev girin.',
+            isSimulated: false,
+          },
+        };
+      }
+
       return {
         success: true,
         data: {
+          isValidTask: true,
           timeSlot: parsedData.timeSlot || generateSimulatedPlan(promptText).data.timeSlot,
           effortLevel: parsedData.effortLevel || 'Beyin Yükü: Sev. 3',
           taskTip: parsedData.taskTip || null,
