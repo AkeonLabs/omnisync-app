@@ -69,12 +69,8 @@ function generateSimulatedPlan(promptText: string) {
   };
 }
 
-export async function generateGeminiPlan(promptText: string, userPlan: string = 'basic') {
+export async function generateGeminiPlan(promptText: string, _userPlan: string = 'basic') {
   try {
-    if (userPlan === 'basic' || userPlan === 'free') {
-      return generateSimulatedPlan(promptText);
-    }
-
     const apiKey = process.env.GEMINI_API_KEY || process.env.NEXT_PUBLIC_GEMINI_API_KEY;
     if (!apiKey) {
       console.error('❌ [Gemini] API Key bulunamadı! Vercel Environment Variables kontrol et.');
@@ -89,7 +85,7 @@ Gelen girdi: "${promptText}"
 ÖNCELİKLİ DOĞRULAMA (EN KRİTİK KURAL):
 - Girdi Türkçe veya İngilizce herhangi bir dilde:
   * selamlaşma/sohbet ise (ör: "selam", "yo whats up", "naber", "hey gemini", "how are you"),
-  * küfür, argo veya şaşkınlık ifadesi ise (ör: "gang what the fuck", "amk", "wtf"),
+  * küfür, hakaret, argo veya yazım hatasıyla gizlenmiş küfür ise (ör: "oruspu seni", "orospu", "amk", "siktir", "dickhead", "cock", "hoe", "fuck you", "wtf"),
   * rastgele harfler/anlamsız metin ise (ör: "asdfg", "12345"),
   * ya da somut bir günlük görev/alışkanlık/ders/spor/rutin DEĞİLSE:
   Kesinlikle planlama YAPMA ve SADECE şu JSON'ı döndür:
