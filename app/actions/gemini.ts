@@ -48,7 +48,7 @@ function generateSimulatedPlan(promptText: string) {
   const timeSlot = `${formatMinutes(startMin)} - ${formatMinutes(startMin + detectedDuration)}`;
 
   let effortLevel = 'Beyin Yükü: Sev. 3';
-  const highFocusWords = ['kod', 'ders', 'matematik', 'sınav', 'proje', 'analiz', 'fizik', 'yazılım', 'deneme', 'kimya', 'geometri'];
+  const highFocusWords = ['kod', 'ders', 'matematik', 'sınav', 'proje', 'analiz', 'fizik', 'yazılım', 'deneme', 'kimya', 'geometri', 'tyt', 'ayt'];
   const lowFocusWords = ['kitap', 'yürüyüş', 'müzik', 'dinlenme', 'dizi', 'film', 'su', 'mola', 'uyku', 'esne'];
 
   if (highFocusWords.some((word) => lowerPrompt.includes(word))) {
@@ -97,17 +97,17 @@ Gelen girdi: "${promptText}"
 Eğer girdi gerçek ve yapılabilir bir görevse:
 1. "isValidTask": true olarak işaretle.
 2. Görev metninde bir süre belirtilmişse (ör. "30 dk", "45 dakika", "1.5 saat", "2 saat"), 'timeSlot' başlangıç ve bitiş saatleri arasındaki fark TAM OLARAK o süreye eşit olmalıdır.
-3. Süre belirtilmemişse görevin doğasına uygun gerçekçi bir süre seç (ör. uyku 8 saat, su içme 10 dk, derin ders 60-90 dk, yürüyüş 30-45 dk).
+3. Süre belirtilmemişse görevin gerçekçi ve standart süresini seç (ör. TYT denemesi 165 dk, AYT denemesi 180 dk, uyku 8 saat, su içme 10 dk, derin ders 60-90 dk, yürüyüş 30-45 dk).
 4. Metinde zaman ifadesi varsa (sabah, öğle, akşam, gece, yatmadan önce), 'timeSlot' o zaman dilimine uygun olmalıdır.
 5. 'effortLevel' sadece 1 ile 5 arasında tam sayı içermeli ve "Beyin Yükü: Sev. X" formatında olmalıdır.
-6. 'taskTip' en fazla 1-2 cümlelik, doğrudan bu göreve özel, pratik ve eyleme geçirici bir Türkçe ipucu olmalıdır.
+6. 'taskTip' 2-3 cümlelik, klişe tavsiyelerden ("telefonunu sessize al", "süre tut" gibi tek başına yüzeysel ifadelerden) kaçınan; doğrudan bu göreve özel somut bir teknik, strateji veya adım içeren (ör. TYT'de turlama tekniği ve bölüm sırası, AYT'de işlem hatası kontrolü ve zaman yönetimi gibi) pratik bir Türkçe ipucu olmalıdır.
 
 SADECE şu JSON formatında yanıt ver:
 {
   "isValidTask": true,
-  "timeSlot": "21:00 - 22:00",
-  "effortLevel": "Beyin Yükü: Sev. 3",
-  "taskTip": "Görevin odağını bozmamak için telefonunu sessize al."
+  "timeSlot": "18:00 - 20:45",
+  "effortLevel": "Beyin Yükü: Sev. 5",
+  "taskTip": "TYT çözerken tek bir soruda 1.5 dakikadan fazla takılıp kalmak yerine işaretleyip geçerek turlama tekniğini uygula. İlk turda tüm kolay ve orta soruları bitirmek hem moralini yükseltir hem de kalan sürede zor problemlere daha sakin dönmeni sağlar."
 }
     `;
 
@@ -225,8 +225,8 @@ export async function generateRealtimeTipAction(level: number | null, isTr: bool
   try {
     const ai = new GoogleGenAI({ apiKey });
     const prompt = isTr
-      ? `Kullanıcının AI tarafından analiz edilmiş anlık zihinsel odak seviyesi: ${level}/5. Bu seviyedeki bir öğrenci/çalışan için tam şu an uygulanabilecek 1-2 cümlelik kişiselleştirilmiş, eyleme geçirici, özgün bir AI ritim ve odak tavsiyesi üret. Sadece tavsiye metnini yaz.`
-      : `User's AI-evaluated real-time mental focus level is ${level}/5. Write a 1-2 sentence personalized, actionable rhythm and focus tip in English. Return only the tip text.`;
+      ? `Kullanıcının AI tarafından analiz edilmiş anlık zihinsel odak seviyesi: ${level}/5. Bu seviyedeki bir öğrenci/çalışan için tam şu an uygulanabilecek 2-3 cümlelik kişiselleştirilmiş, somut strateji içeren, özgün bir AI ritim ve odak tavsiyesi üret. Sadece tavsiye metnini yaz.`
+      : `User's AI-evaluated real-time mental focus level is ${level}/5. Write a 2-3 sentence personalized, actionable rhythm and focus tip in English with a concrete strategy. Return only the tip text.`;
 
     const response = await ai.models.generateContent({
       model: 'gemini-3.5-flash-lite',
