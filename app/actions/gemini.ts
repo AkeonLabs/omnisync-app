@@ -69,7 +69,11 @@ function generateSimulatedPlan(promptText: string) {
   };
 }
 
-export async function generateGeminiPlan(promptText: string, _userPlan: string = 'basic') {
+export async function generateGeminiPlan(
+  promptText: string,
+  _userPlan: string = 'basic',
+  existingHabits: { title: string; suggestedTime?: string }[] = []
+) {
   try {
     const apiKey = process.env.GEMINI_API_KEY || process.env.NEXT_PUBLIC_GEMINI_API_KEY;
     if (!apiKey) {
@@ -77,10 +81,20 @@ export async function generateGeminiPlan(promptText: string, _userPlan: string =
       return generateSimulatedPlan(promptText);
     }
 
+    const scheduleContext =
+      existingHabits.length > 0
+        ? existingHabits
+            .map((h) => `- ${h.title} (${h.suggestedTime || 'saat belirsiz'})`)
+            .join('\n')
+        : 'Henüz planlanmış görev yok.';
+
     const ai = new GoogleGenAI({ apiKey });
     const systemPrompt = `
 Sen Akeon uygulamasının akıllı görev planlayıcısısın.
 Gelen girdi: "${promptText}"
+
+Bugünün mevcut görevleri (ÇAKIŞMA OLMAMASI GEREKEN SAATLER):
+${scheduleContext}
 
 ÖNCELİKLİ DOĞRULAMA (EN KRİTİK KURAL):
 - Girdi Türkçe veya İngilizce herhangi bir dilde:
@@ -98,9 +112,9 @@ Eğer girdi gerçek ve yapılabilir bir görevse:
 1. "isValidTask": true olarak işaretle.
 2. Görev metninde bir süre belirtilmişse (ör. "30 dk", "45 dakika", "1.5 saat", "2 saat"), 'timeSlot' başlangıç ve bitiş saatleri arasındaki fark TAM OLARAK o süreye eşit olmalıdır.
 3. Süre belirtilmemişse görevin gerçekçi ve standart süresini seç (ör. TYT denemesi 165 dk, AYT denemesi 180 dk, uyku 8 saat, su içme 10 dk, derin ders 60-90 dk, yürüyüş 30-45 dk).
-4. Metinde zaman ifadesi varsa (sabah, öğle, akşam, gece, yatmadan önce), 'timeSlot' o zaman dilimine uygun olmalıdır.
+4. Metinde zaman ifadesi varsa (sabah, öğle, akşam, gece, yatmadan önce), 'timeSlot' o zaman dilimine uygun olmalıdır. Ayrıca yukarıdaki mevcut görevlerin saatleriyle KESİNLİKLE çakışmamalıdır.
 5. 'effortLevel' sadece 1 ile 5 arasında tam sayı içermeli ve "Beyin Yükü: Sev. X" formatında olmalıdır.
-6. 'taskTip' 2-3 cümlelik, klişe tavsiyelerden ("telefonunu sessize al", "süre tut" gibi tek başına yüzeysel ifadelerden) kaçınan; doğrudan bu göreve özel somut bir teknik, strateji veya adım içeren (ör. TYT'de turlama tekniği ve bölüm sırası, AYT'de işlem hatası kontrolü ve zaman yönetimi gibi) pratik bir Türkçe ipucu olmalıdır.
+6. 'taskTip' 2-3 cümlelik, klişe tavsiyelerden ("telefonunu sessize al", "süre tut" gibi tek başına yüzeysel ifadelerden) kaçınan; doğrudan bu göreve ve gerekiyorsa önceki/sonraki görevlerle ilişkisine özel (ör. yoğun bir sınav/kodlama bloğundan sonra zihni toparlamak gibi) somut bir strateji içeren pratik bir Türkçe ipucu olmalıdır.
 
 SADECE şu JSON formatında yanıt ver:
 {
