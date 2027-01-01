@@ -658,12 +658,8 @@ export default function DashboardPage() {
 
   const [isAutoFocusActive, setIsAutoFocusActive] = useState(false);
 
+  // Otomatik başlatma: autoFocusSync kapalı olsa bile zamanı gelen görev kendiliğinden başlar
   useEffect(() => {
-    if (!autoFocusSync) {
-      setIsAutoFocusActive(false);
-      return;
-    }
-
     const checkActiveRoutine = () => {
       const now = new Date();
       let tzNow = now;
@@ -690,7 +686,7 @@ export default function DashboardPage() {
         return currentMinutes >= startMin && currentMinutes <= endMin;
       });
 
-      setIsAutoFocusActive(Boolean(activeHabit));
+      setIsAutoFocusActive(Boolean(activeHabit) && autoFocusSync);
 
       if (
         activeTimerHabit &&
@@ -1860,7 +1856,17 @@ export default function DashboardPage() {
       return;
     }
 
-    startFocusTimer(target);
+    if (activeTimerHabit?.id === target.id) {
+      setIsTimerMinimized(false);
+      return;
+    }
+
+    sendAppNotification(
+      isTr ? "⏳ Otomatik Başlatma" : "⏳ Auto-Start Only",
+      isTr
+        ? `Bu görev "${target.suggestedTime}" saatinde otomatik başlayacaktır.`
+        : `This routine will start automatically at "${target.suggestedTime}".`
+    );
   };
 
   const formatSeconds = (totalSec: number) => {
@@ -1972,19 +1978,15 @@ export default function DashboardPage() {
     const lettersOnly = cleaned.replace(/[^a-zçğıöşü]/gi, "");
     if (lettersOnly.length < 3) return true;
 
-    // Sesli harf oranı çok düşükse (örn: rtjtyjtyj, tjuymfg, asdfgh)
     const vowels = lettersOnly.match(/[aeıioöuüy]/gi) || [];
     const strictVowels = lettersOnly.match(/[aeıioöuü]/gi) || [];
     if (strictVowels.length === 0) return true;
     if (lettersOnly.length >= 5 && strictVowels.length / lettersOnly.length < 0.2) return true;
 
-    // Üst üste 5+ sessiz harf (Türkçe/İngilizce doğal kelimelerde nadirdir)
     if (/[bcçdfgğhjklmnpqrsştvwxz]{5,}/i.test(lettersOnly)) return true;
 
-    // Aynı harfin 4+ kez tekrarı (örn: aaaa, jjjj)
     if (/(.)\1{3,}/i.test(lettersOnly)) return true;
 
-    // Tek kelimede çok düşük sesli oranı
     const words = cleaned.split(/\s+/);
     if (words.length === 1 && lettersOnly.length >= 6 && vowels.length / lettersOnly.length < 0.25) {
       return true;
@@ -2025,7 +2027,7 @@ export default function DashboardPage() {
 
     // Hızlı ön filtre: selamlaşma, sohbet, küfür/argo ve rastgele/anlamsız metinleri AI'a bile gitmeden reddet
     const chatOrGreetingPattern = /^(selam|merhaba|naber|nasılsın|nasılsn|iyiyim|iyisindir|inşallah|sa|as|slm|mrb|hey|hi|hello|yo|sup|whatsup|whats up|how are you|günaydın|iyi akşamlar|iyi geceler|gemini|chatgpt|teşekkürler|sağol|tamam|ok|evet|hayır)\b/i;
-    const profanityPattern = /(fuck|shit|bitch|asshole|dick|cock|hoe|slut|whore|cunt|pussy|bastard|motherfucker|nigger|nigga|faggot|retard|wtf|stfu|amk|aq|mk|siktir|orospu|piç|yarak|yarrak|göt|sik|ibne|puşt|pezevenk|kaltak)/i;
+    const profanityPattern = /(fuck|shit|bitch|asshole|dick|cock|hoe|slut|whore|cunt|pussy|bastard|motherfucker|nigger|nigga|faggot|retard|wtf|stfu|amk|aq|mk|siktir|s[iı]k|or[ou]spu|p[iı][cç]|yarr?ak|g[oö]t|ibne|pu[sş]t|pezevenk|kaltak)/i;
     const isExplicitGreetingOrChat =
       chatOrGreetingPattern.test(cleanTitle) ||
       profanityPattern.test(cleanTitle) ||
@@ -2059,7 +2061,7 @@ export default function DashboardPage() {
     const lowerTitle = cleanTitle.toLowerCase();
     const isSleepTask = /(uyku|uyu|yatak|sleep|yatış)/i.test(lowerTitle);
     const isSportsTask = /(yürüyüş|yürüyuş|yuru|koşu|spor|fitness|gym|idman|kardiyo|cardio|squat|antrenman)/i.test(lowerTitle);
-    const isHardStudyTask = /(deneme|fizik|matematik|geometri|kimya|biyoloji|sınav|sinav|test|zor)/i.test(lowerTitle);
+    const isHardStudyTask = /(deneme|fizik|matematik|geometri|kimya|biyoloji|sınav|sinav|test|zor|tyt|ayt)/i.test(lowerTitle);
 
     let inferredCategory = isSleepTask ? "Sağlık" : isSportsTask ? "Spor" : "Verimlilik";
     let inferredLevel = isSleepTask ? 1 : isSportsTask ? 1 : isHardStudyTask ? 5 : 3;
@@ -2069,7 +2071,7 @@ export default function DashboardPage() {
     let isRejectedInvalid = false;
 
     try {
-            const result: any = await generateGeminiPlan(
+      const result: any = await generateGeminiPlan(
         cleanTitle,
         userPlan,
         currentDayHabits.map((h) => ({
@@ -2077,7 +2079,6 @@ export default function DashboardPage() {
           suggestedTime: h.suggestedTime,
         }))
       );
-
 
       if (result?.success && result?.data) {
         if (result.data.isValidTask === false) {
@@ -2115,7 +2116,6 @@ export default function DashboardPage() {
       return;
     }
 
-        // Gemini'nin önerdiği timeSlot'un süresini hesapla (geçmiş saat yüzünden sıfırlansa bile süreyi koru)
     let aiSuggestedDuration: number | null = null;
     if (finalTimeSlot) {
       const m = finalTimeSlot.match(/(\d{2}:\d{2})\s*-\s*(\d{2}:\d{2})/);
@@ -2130,7 +2130,6 @@ export default function DashboardPage() {
       detectedDuration ||
       aiSuggestedDuration ||
       (isSleepTask ? Math.round(sleepHoursNum * 60) : 60);
-
 
     if (finalTimeSlot && detectedDuration) {
       const match = finalTimeSlot.match(/(\d{2}:\d{2})\s*-\s*(\d{2}:\d{2})/);
@@ -2714,20 +2713,24 @@ export default function DashboardPage() {
                             </div>
                             <div className="flex items-center gap-2 shrink-0 flex-wrap justify-end pl-8 lg:pl-0">
                               {!habit.completed && (
-                                <button
-                                  type="button"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    startFocusTimer(habit);
-                                  }}
-                                  className="px-2.5 py-1 bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-400 border border-emerald-500/30 rounded-lg text-xs font-bold transition cursor-pointer whitespace-nowrap"
-                                >
-                                  {activeTimerHabit?.id === habit.id
-                                    ? `🟢 ${isTr ? "Çalışıyor" : "Running"} (${formatSeconds(timerRemainingSec)})`
-                                    : getEffectiveHabitRp(habit) > 0
-                                    ? `⏱️ ${isTr ? "Başlat" : "Start"} (+${getEffectiveHabitRp(habit)} RP)`
-                                    : `⏱️ ${isTr ? "Başlat" : "Start"} (${isTr ? "Limit Dolu" : "Cap Full"})`}
-                                </button>
+                                activeTimerHabit?.id === habit.id ? (
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      setIsTimerMinimized(false);
+                                    }}
+                                    className="px-2.5 py-1 bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-400 border border-emerald-500/30 rounded-lg text-xs font-bold transition cursor-pointer whitespace-nowrap"
+                                  >
+                                    🟢 {isTr ? "Çalışıyor" : "Running"} ({formatSeconds(timerRemainingSec)})
+                                  </button>
+                                ) : (
+                                  <span className="px-2.5 py-1 bg-slate-900 text-slate-400 border border-slate-800 rounded-lg text-xs font-semibold whitespace-nowrap">
+                                    {getEffectiveHabitRp(habit) > 0
+                                      ? `⏳ ${isTr ? "Bekleniyor" : "Scheduled"} (+${getEffectiveHabitRp(habit)} RP)`
+                                      : `⏳ ${isTr ? "Bekleniyor" : "Scheduled"} (${isTr ? "Limit Dolu" : "Cap Full"})`}
+                                  </span>
+                                )
                               )}
                               <button
                                 type="button"
@@ -2949,20 +2952,24 @@ export default function DashboardPage() {
                           </div>
                           <div className="flex items-center gap-2 shrink-0 flex-wrap justify-end pl-8 lg:pl-0">
                             {!habit.completed && (
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  startFocusTimer(habit);
-                                }}
-                                className="px-2.5 py-1.5 bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-400 border border-emerald-500/30 rounded-lg text-xs font-bold transition cursor-pointer whitespace-nowrap"
-                              >
-                                {activeTimerHabit?.id === habit.id
-                                  ? `🟢 ${isTr ? "Çalışıyor" : "Running"} (${formatSeconds(timerRemainingSec)})`
-                                  : getEffectiveHabitRp(habit) > 0
-                                  ? `⏱️ ${isTr ? "Başlat" : "Start"} (+${getEffectiveHabitRp(habit)} RP)`
-                                  : `⏱️ ${isTr ? "Başlat" : "Start"} (${isTr ? "Limit Dolu" : "Cap Full"})`}
-                              </button>
+                              activeTimerHabit?.id === habit.id ? (
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setIsTimerMinimized(false);
+                                  }}
+                                  className="px-2.5 py-1.5 bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-400 border border-emerald-500/30 rounded-lg text-xs font-bold transition cursor-pointer whitespace-nowrap"
+                                >
+                                  🟢 {isTr ? "Çalışıyor" : "Running"} ({formatSeconds(timerRemainingSec)})
+                                </button>
+                              ) : (
+                                <span className="px-2.5 py-1.5 bg-slate-900 text-slate-400 border border-slate-800 rounded-lg text-xs font-semibold whitespace-nowrap">
+                                  {getEffectiveHabitRp(habit) > 0
+                                    ? `⏳ ${isTr ? "Bekleniyor" : "Scheduled"} (+${getEffectiveHabitRp(habit)} RP)`
+                                    : `⏳ ${isTr ? "Bekleniyor" : "Scheduled"} (${isTr ? "Limit Dolu" : "Cap Full"})`}
+                                </span>
+                              )
                             )}
                             <button
                               type="button"
