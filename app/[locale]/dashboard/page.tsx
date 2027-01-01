@@ -2107,7 +2107,22 @@ export default function DashboardPage() {
       return;
     }
 
-    const durationMinutes = detectedDuration || (isSleepTask ? Math.round(sleepHoursNum * 60) : 60);
+        // Gemini'nin önerdiği timeSlot'un süresini hesapla (geçmiş saat yüzünden sıfırlansa bile süreyi koru)
+    let aiSuggestedDuration: number | null = null;
+    if (finalTimeSlot) {
+      const m = finalTimeSlot.match(/(\d{2}:\d{2})\s*-\s*(\d{2}:\d{2})/);
+      if (m) {
+        let diff = parseMin(m[2]) - parseMin(m[1]);
+        if (diff <= 0) diff += 1440;
+        if (diff >= 5 && diff <= 720) aiSuggestedDuration = diff;
+      }
+    }
+
+    const durationMinutes =
+      detectedDuration ||
+      aiSuggestedDuration ||
+      (isSleepTask ? Math.round(sleepHoursNum * 60) : 60);
+
 
     if (finalTimeSlot && detectedDuration) {
       const match = finalTimeSlot.match(/(\d{2}:\d{2})\s*-\s*(\d{2}:\d{2})/);
