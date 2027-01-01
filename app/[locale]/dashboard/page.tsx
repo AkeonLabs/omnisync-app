@@ -2069,7 +2069,15 @@ export default function DashboardPage() {
     let isRejectedInvalid = false;
 
     try {
-      const result: any = await generateGeminiPlan(cleanTitle, userPlan);
+            const result: any = await generateGeminiPlan(
+        cleanTitle,
+        userPlan,
+        currentDayHabits.map((h) => ({
+          title: h.title,
+          suggestedTime: h.suggestedTime,
+        }))
+      );
+
 
       if (result?.success && result?.data) {
         if (result.data.isValidTask === false) {
