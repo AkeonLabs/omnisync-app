@@ -2025,11 +2025,11 @@ export default function DashboardPage() {
 
     // Hızlı ön filtre: selamlaşma, sohbet, küfür/argo ve rastgele/anlamsız metinleri AI'a bile gitmeden reddet
     const chatOrGreetingPattern = /^(selam|merhaba|naber|nasılsın|nasılsn|iyiyim|iyisindir|inşallah|sa|as|slm|mrb|hey|hi|hello|yo|sup|whatsup|whats up|how are you|günaydın|iyi akşamlar|iyi geceler|gemini|chatgpt|teşekkürler|sağol|tamam|ok|evet|hayır)\b/i;
-    const profanityPattern = /\b(fuck|fucking|shit|bitch|asshole|dick|pussy|bastard|motherfucker|wtf|stfu|amk|aq|mk|siktir|orospu|piç|yarak|göt|sik)\b/i;
+    const profanityPattern = /(fuck|shit|bitch|asshole|dick|cock|hoe|slut|whore|cunt|pussy|bastard|motherfucker|nigger|nigga|faggot|retard|wtf|stfu|amk|aq|mk|siktir|orospu|piç|yarak|yarrak|göt|sik|ibne|puşt|pezevenk|kaltak)/i;
     const isExplicitGreetingOrChat =
       chatOrGreetingPattern.test(cleanTitle) ||
       profanityPattern.test(cleanTitle) ||
-      /(naber|nasılsın|nasılsn|iyisindir|ne yapıyorsun|sohbet|selam gemini|merhaba gemini|whatsup|whats up|what's up|how are u)/i.test(cleanTitle);
+      /(naber|nasılsın|nasılsn|iyisindir|ne yapıyorsun|sohbet|selam gemini|merhaba gemini|whatsup|whats up|what's up|how are u|you are a|you aare a|ur a )/i.test(cleanTitle);
 
     if (isExplicitGreetingOrChat || isGibberishTask(cleanTitle)) {
       sendAppNotification(
